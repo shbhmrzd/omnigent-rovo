@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "omnigent-rovo"
-version = "0.2.0"
+version = "0.2.1"
 description = "Rovo Dev harness plugin for Omnigent — drives Atlassian Rovo Dev via its ACP server."
 readme = "README.md"
 license = "MIT"

@@ -201,3 +201,21 @@ source was checked to match the checkout.
 These results establish integration behavior, not a model-quality or performance
 benchmark. No package version was bumped and no release was published. Remote CI
 results are recorded on the pull request separately from these local runs.
+
+### Versioned 0.2.1 release artifact — 2026-12-04
+
+After PR #5 merged and its main-branch CI passed, the package version was bumped
+to 0.2.1 and the changelog was dated. Runtime code is unchanged from the validated
+implementation above. The new wheel and source archive passed content checks.
+
+The complete deterministic suite was copied outside the checkout and run against
+the installed 0.2.1 wheel: 133 passed and 2 opt-in live tests skipped on each of
+Omnigent 0.4.0 / Python 3.12.13 and Omnigent 0.24.0 / Python 3.13.18. Plugin
+discovery and HTTP health passed on both. Both authenticated Rovo evaluations
+passed again on the versioned wheel in 64.02 seconds. The full terminal check
+returned its random marker with exit 0, and its isolated daemon/server stopped
+successfully. Ruff lint/format and whitespace checks passed.
+
+The locally tested wheel's SHA-256 is
+`dbed1b4742e32219e6867e1e29b91d159b4afc1f786f9852b2ed9244371aa5a7`.
+Publication is performed by the GitHub release workflow after its own CI gate.

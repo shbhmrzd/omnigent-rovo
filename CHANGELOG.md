@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-12-04
 
 - Validate the negotiated ACP version before creating a session; reject malformed
   initialization responses and close failed connections.
