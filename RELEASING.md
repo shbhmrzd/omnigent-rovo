@@ -51,8 +51,8 @@ uv pip install build twine
 python -m build
 
 # This creates:
-#   dist/omnigent_rovo-0.2.0-py3-none-any.whl
-#   dist/omnigent_rovo-0.2.0.tar.gz
+#   dist/omnigent_rovo-0.2.1-py3-none-any.whl
+#   dist/omnigent_rovo-0.2.1.tar.gz
 
 # Upload to Test PyPI first (recommended for first release)
 twine upload --repository testpypi dist/*
@@ -83,7 +83,7 @@ Instead of API tokens, you can set up [Trusted Publishing](https://docs.pypi.org
 Update the version in `pyproject.toml`:
 ```toml
 [project]
-version = "0.2.0"
+version = "0.2.1"
 ```
 
 Then build and publish as above.
