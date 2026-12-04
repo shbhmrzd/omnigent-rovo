@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Validate the negotiated ACP version before creating a session; reject malformed
+  initialization responses and close failed connections.
+- Retain agent capabilities for the connection lifetime, preserving unknown
+  fields and treating omitted capabilities as unsupported.
+- Exercise the real Omnigent HTTP/SSE runner offline, covering streaming, large
+  frames, warm sessions, cancellation, startup failure, crash recovery, isolation,
+  and subprocess cleanup. Repeat handshake and HTTP tests against installed wheels
+  in the Python 3.12/3.13 and minimum/current Omnigent CI matrix.
+- Require an unpredictable live response marker on its own line while allowing
+  Rovo's system-prompt follow-up text; retain independent file-edit assertions.
+
 ## 0.2.0 — 2026-09-27
 
 ### Rovo ACP launcher migration

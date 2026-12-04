@@ -149,3 +149,55 @@ health, and the default `rovo acp` command were verified from outside the
 checkout. The upgraded `~/.local/bin/omni` also completed a live terminal prompt
 and returned its random response marker with exit 0. This verification used
 isolated data/config directories; its test daemon and server were stopped.
+
+## ACP negotiation and HTTP coverage — 2026-12-04
+
+This unreleased change validates the ACP v1 handshake before `session/new` and
+retains agent capabilities until the connection closes. It preserves unknown
+capability fields; it does not enable session resume or claim full schema
+validation. The public ACP v1 initialization contract is linked in README.md.
+
+The new handshake regressions were observed failing against the old client:
+unsupported protocol versions were accepted and no negotiated capability state
+was retained. The fixed client rejects missing, unsupported, or incorrectly typed
+versions and non-object capabilities, closes the subprocess, and never sends
+`session/new` after an incompatible handshake. Tests also cover absent capabilities,
+unknown extensions, independent capability snapshots, and clearing state on close.
+
+Actual local runs used macOS arm64. The minimum-version environment used Python
+3.12.13 with Omnigent 0.4.0; the current-version environment used Python 3.13.18
+with Omnigent 0.24.0. The live runs used Rovo CLI 202612.1.1.
+
+| Check | Result |
+| --- | --- |
+| Full deterministic suite, minimum Omnigent | 133 passed, 2 opt-in live tests skipped |
+| Full deterministic suite, current Omnigent | 133 passed, 2 opt-in live tests skipped |
+| Built wheel, minimum Omnigent, outside checkout | 24 handshake/HTTP tests passed; discovery and health passed |
+| Built wheel, current Omnigent, outside checkout | 24 handshake/HTTP tests passed; discovery and health passed |
+| Installed wheel, real coding/edit correctness and session memory | Passed |
+| Installed wheel, real harness HTTP/SSE streaming | Passed |
+| Installed wheel, full `omni run --harness rovo --server local -p ...` | Random response marker verified, exit 0 |
+| Isolated terminal runtime cleanup | `omni stop` exited 0 |
+| Wheel and source archive build/content checks | Passed |
+| Ruff 0.17.6 lint/format and whitespace checks | Passed |
+
+The seven offline HTTP cases run Omnigent's actual runner, adapter, executor, and
+Unix-socket transport with a deterministic ACP executable. They verify warm-session
+memory, 100,000-character frames, a delta arriving before completion, interruption
+reaching ACP, cancellation rather than successful completion, protocol/startup
+failure, crash/RPC-error recovery on the next turn without replay, concurrent
+conversation isolation, and child-process cleanup. CI repeats the 17 handshake
+and seven HTTP cases against the installed wheel outside the checkout on all four
+Python 3.12/3.13 and minimum/current Omnigent combinations.
+
+The initial restricted HTTP attempt could not bind local Unix sockets. Real socket
+checks were rerun with local server access. Initial live execution also lacked the
+installed Rovo directory on PATH and failed before launching Rovo. With PATH fixed,
+both unchanged live tests passed in 63.11 seconds. The terminal check used temporary
+work/data/config directories and stopped its isolated runtime afterward. The user's
+normal Rovo configuration was used without edits. The installed wheel's runtime
+source was checked to match the checkout.
+
+These results establish integration behavior, not a model-quality or performance
+benchmark. No package version was bumped and no release was published. Remote CI
+results are recorded on the pull request separately from these local runs.

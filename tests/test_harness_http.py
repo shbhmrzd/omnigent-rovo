@@ -1,0 +1,268 @@
+"""Offline integration: actual Omnigent runner -> HTTP/SSE -> ACP subprocess.
+
+Only the Rovo executable is replaced. No authentication, model, or network
+service is needed; transport, adapter, executor, and lifecycle code are real.
+This module and fixtures/ can also run outside the checkout against a wheel.
+"""
+
+import asyncio
+import json
+import os
+import signal
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+import pytest
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def payloads(text):
+    return [
+        json.loads(line[6:])
+        for line in text.splitlines()
+        if line.startswith("data: ") and line[6:] != "[DONE]"
+    ]
+
+
+def output(events):
+    return "".join(e.get("delta", "") for e in events if e["type"] == "response.output_text.delta")
+
+
+def assert_completed(events, expected):
+    assert output(events) == expected
+    assert sum(e["type"] == "response.completed" for e in events) == 1, events
+    assert not any(e["type"] in {"error", "response.failed", "response.cancelled"} for e in events)
+
+
+@dataclass
+class Harness:
+    client: httpx.AsyncClient
+    trace: Path
+    conversation: str
+
+    @property
+    def url(self):
+        return f"/v1/sessions/{self.conversation}/events"
+
+    def message(self, text):
+        return {"type": "message", "role": "user", "model": "rovo", "content": text}
+
+    async def turn(self, text):
+        response = await self.client.post(self.url, json=self.message(text))
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"].startswith("text/event-stream")
+        return payloads(response.text)
+
+    def records(self):
+        return (
+            [json.loads(line) for line in self.trace.read_text().splitlines()]
+            if self.trace.exists()
+            else []
+        )
+
+    def requests(self, method):
+        return [
+            e
+            for e in self.records()
+            if e["event"] == "request" and e["message"].get("method") == method
+        ]
+
+
+@asynccontextmanager
+async def running_harness(workspace, **overrides):
+    workspace.mkdir(parents=True, exist_ok=True)
+    peer = Path(__file__).parent / "fixtures" / "acp_server.py"
+    launcher = workspace / "rovo-fixture"
+    launcher.write_text(
+        f"#!{sys.executable}\nimport runpy\n"
+        f"runpy.run_path({str(peer.resolve())!r}, run_name='__main__')\n"
+    )
+    launcher.chmod(0o755)
+    trace = workspace / "acp-trace.jsonl"
+    # Never inherit a developer's Rovo configuration or an import-path override.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith(("HARNESS_ROVO_", "ROVO_TEST_", "OMNIGENT_")) and key != "PYTHONPATH"
+    }
+    env.update(
+        {
+            "HARNESS_ROVO_PATH": str(launcher),
+            "HARNESS_ROVO_CWD": str(workspace),
+            "HARNESS_ROVO_STARTUP_TIMEOUT": "5",
+            "ROVO_TEST_TRACE_FILE": str(trace),
+            "OMNIGENT_DATA_DIR": str(workspace / "data"),
+            "OMNIGENT_CONFIG_HOME": str(workspace / "config"),
+            **overrides,
+        }
+    )
+    # macOS Unix sockets need short paths, independent of pytest's temp root.
+    with tempfile.TemporaryDirectory(prefix="rovo-test-", dir="/tmp") as runtime:
+        socket = runtime + "/h.sock"
+        log_path = workspace / "runner.log"
+        with log_path.open("wb") as log:
+            proc = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "omnigent.runtime.harnesses._runner",
+                "--harness",
+                "rovo-cli",
+                "--module",
+                "omnigent.community.harness.rovo.inner.rovo_harness",
+                "--socket",
+                socket,
+                "--conversation-id",
+                workspace.name,
+                cwd=workspace,
+                env=env,
+                stdout=log,
+                stderr=log,
+            )
+            harness = None
+            forced = False
+            try:
+                async with httpx.AsyncClient(
+                    transport=httpx.AsyncHTTPTransport(uds=socket),
+                    base_url="http://localhost",
+                    timeout=20,
+                ) as client:
+                    harness = Harness(client, trace, workspace.name)
+                    async with asyncio.timeout(20):
+                        while True:
+                            assert proc.returncode is None, log_path.read_text()
+                            try:
+                                response = await client.get("/health")
+                                if response.status_code == 200:
+                                    break
+                            except httpx.TransportError:
+                                pass
+                            await asyncio.sleep(0.05)
+                    yield harness
+            finally:
+                if proc.returncode is None:
+                    proc.terminate()
+                try:
+                    await asyncio.wait_for(proc.wait(), 12)
+                except TimeoutError:
+                    forced = True
+                    proc.kill()
+                    await proc.wait()
+                children = {e["pid"] for e in harness.records()} if harness else set()
+                leaked = [pid for pid in children if alive(pid)]
+                # Clean up even when the assertion fails, using only this test's children.
+                for pid in leaked:
+                    os.kill(pid, signal.SIGKILL)
+                assert not forced, log_path.read_text()
+                assert not leaked, f"ACP children survived runner shutdown: {leaked}"
+                # Uvicorn may re-raise the handled SIGTERM after graceful cleanup.
+                assert proc.returncode in {0, -signal.SIGTERM}, log_path.read_text()
+
+
+async def test_http_streaming_memory_large_frames_and_clean_shutdown(tmp_path):
+    async with running_harness(tmp_path / "warm") as harness:
+        assert_completed(await harness.turn("remember:blue"), "1:blue")
+        assert_completed(await harness.turn("recall"), "2:blue")
+        assert_completed(await harness.turn("large"), "3:" + "x" * 100_000)
+        assert len(harness.requests("initialize")) == 1
+        assert len(harness.requests("session/new")) == 1
+        prompts = harness.requests("session/prompt")
+        assert len(prompts) == 3
+        assert len({e["message"]["params"]["sessionId"] for e in prompts}) == 1
+
+
+@pytest.mark.parametrize(
+    "prompt, detail", [("crash", "stdout closed"), ("rpc-error", "fixture failure")]
+)
+async def test_http_failure_is_reported_and_next_turn_restarts(tmp_path, prompt, detail):
+    async with running_harness(tmp_path / "recovery") as harness:
+        events = await harness.turn(prompt)
+        assert any(e["type"] == "response.failed" for e in events), events
+        assert not any(e["type"] == "response.completed" for e in events), events
+        assert detail in json.dumps(events).lower(), events
+        first_pid = harness.requests("initialize")[0]["pid"]
+        assert not alive(first_pid)
+        assert_completed(await harness.turn("hello"), "1:hello")
+        assert len(harness.requests("initialize")) == 2
+        assert len(harness.requests("session/prompt")) == 2  # No automatic replay.
+        assert harness.requests("initialize")[1]["pid"] != first_pid
+
+
+@pytest.mark.parametrize(
+    "overrides, detail",
+    [
+        ({"ROVO_TEST_INITIALIZE_RESULT": '{"protocolVersion": 999}'}, "999"),
+        (
+            {"ROVO_TEST_HANG_INITIALIZE": "1", "HARNESS_ROVO_STARTUP_TIMEOUT": "0.5"},
+            "startup exceeded",
+        ),
+    ],
+)
+async def test_http_startup_failure_never_opens_a_session(tmp_path, overrides, detail):
+    async with running_harness(tmp_path / "startup", **overrides) as harness:
+        async with asyncio.timeout(8):
+            events = await harness.turn("hello")
+        assert any(e["type"] == "response.failed" for e in events), events
+        assert not any(e["type"] == "response.completed" for e in events)
+        assert detail in json.dumps(events), events
+        assert len(harness.requests("initialize")) == 1
+        assert not harness.requests("session/new")
+        assert not harness.requests("session/prompt")
+        assert not alive(harness.requests("initialize")[0]["pid"])
+
+
+async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path):
+    async with running_harness(tmp_path / "interrupt") as harness:
+        events = []
+        async with asyncio.timeout(15):
+            async with harness.client.stream(
+                "POST", harness.url, json=harness.message("wait")
+            ) as response:
+                assert response.status_code == 200
+                interrupted = False
+                async for line in response.aiter_lines():
+                    events.extend(payloads(line))
+                    if not interrupted and output(events) == "waiting":
+                        # Seeing this delta while the prompt is still pending proves streaming.
+                        reply = await harness.client.post(harness.url, json={"type": "interrupt"})
+                        assert reply.status_code == 204, reply.text
+                        interrupted = True
+        assert interrupted
+        assert any(e["type"] == "response.cancelled" for e in events), events
+        assert not any(e["type"] in {"response.completed", "response.failed"} for e in events)
+        assert harness.requests("session/cancel")
+        recovered = await harness.turn("hello")
+        # Core releases may keep or replace a cancelled session; both must be usable.
+        assert output(recovered) in {"1:hello", "2:hello"}, recovered
+        assert_completed(recovered, output(recovered))
+
+
+async def test_http_conversations_have_separate_processes_cwds_and_memory(tmp_path):
+    async with running_harness(tmp_path / "second") as second:
+        async with running_harness(tmp_path / "first") as first:
+            left, right = await asyncio.gather(
+                first.turn("remember:red"), second.turn("remember:green")
+            )
+            assert_completed(left, "1:red")
+            assert_completed(right, "1:green")
+            left, right = await asyncio.gather(first.turn("recall"), second.turn("recall"))
+            assert_completed(left, "2:red")
+            assert_completed(right, "2:green")
+            first_pid = first.requests("initialize")[0]["pid"]
+            second_pid = second.requests("initialize")[0]["pid"]
+            assert first_pid != second_pid
+            assert first.records()[0]["cwd"] == str((tmp_path / "first").resolve())
+            assert second.records()[0]["cwd"] == str((tmp_path / "second").resolve())
+        assert not alive(first_pid)
+        assert alive(second_pid)
+        assert_completed(await second.turn("recall"), "3:green")

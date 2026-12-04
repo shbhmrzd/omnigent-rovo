@@ -13,6 +13,10 @@ Before bumping the version or creating a GitHub release:
    install the wheel into a separate virtual
    environment containing Omnigent. From outside the checkout, run
    `python /absolute/path/to/omnigent-rovo/scripts/check_install.py`.
+   Copy `tests/test_negotiation.py`, `tests/test_harness_http.py`, and
+   `tests/fixtures/` into a temporary directory outside the checkout, then run
+   `python -m pytest -q -o asyncio_mode=auto` there. This verifies the installed
+   wheel through real subprocesses and HTTP/SSE, not just app construction.
 5. Confirm the supported minimum Omnigent version (0.4.0) and the current version
    pass the deterministic suite. CI covers both on Python 3.12 and 3.13.
 6. Run `omni run --harness rovo -p "Reply with OK. Do not use tools."` and confirm
