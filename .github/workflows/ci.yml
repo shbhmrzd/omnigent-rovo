@@ -42,3 +42,9 @@ jobs:
           pip install --force-reinstall --no-deps dist/*.whl
           cd "${RUNNER_TEMP}"
           python "${GITHUB_WORKSPACE}/scripts/check_install.py"
+          # Copy the tests so pytest cannot add the checkout to sys.path.
+          mkdir wheel-tests
+          cp "${GITHUB_WORKSPACE}/tests/test_harness_http.py" wheel-tests/
+          cp "${GITHUB_WORKSPACE}/tests/test_negotiation.py" wheel-tests/
+          cp -R "${GITHUB_WORKSPACE}/tests/fixtures" wheel-tests/
+          python -m pytest -q -o asyncio_mode=auto -o asyncio_default_fixture_loop_scope=function wheel-tests

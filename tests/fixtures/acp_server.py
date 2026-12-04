@@ -1,40 +1,82 @@
 """Deterministic ACP peer for exercising real subprocess pipes in tests."""
 
 import json
+import os
 import sys
 
 turn = 0
+session_id = f"fixture-{os.getpid()}"
+pending_prompt = None
+memory = ""
+
+
+def record(message):
+    path = os.environ.get("ROVO_TEST_TRACE_FILE")
+    if path:
+        with open(path, "a") as stream:
+            stream.write(json.dumps({"pid": os.getpid(), **message}) + "\n")
 
 
 def send(payload):
     print(json.dumps({"jsonrpc": "2.0", **payload}), flush=True)
 
 
+def chunk(text):
+    send(
+        {
+            "method": "session/update",
+            "params": {
+                "sessionId": session_id,
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": text},
+                },
+            },
+        }
+    )
+
+
+record({"event": "started", "cwd": os.getcwd()})
 for line in sys.stdin:
     message = json.loads(line)
+    record({"event": "request", "message": message})
     method = message.get("method")
     if method == "initialize":
-        result = {"protocolVersion": 1}
+        if os.environ.get("ROVO_TEST_HANG_INITIALIZE"):
+            continue
+        result = json.loads(os.environ.get("ROVO_TEST_INITIALIZE_RESULT", '{"protocolVersion": 1}'))
     elif method == "session/new":
-        result = {"sessionId": "fixture-session"}
+        result = {"sessionId": session_id}
     elif method == "session/prompt":
         turn += 1
         text = message["params"]["prompt"][0]["text"]
+        if text == "wait":
+            pending_prompt = message["id"]
+            chunk("waiting")
+            continue
+        if text == "crash":
+            chunk("before crash")
+            sys.exit(7)
+        if text == "rpc-error":
+            send({"id": message["id"], "error": {"code": -32603, "message": "fixture failure"}})
+            continue
         if text == "large":
             text = "x" * 100_000
-        send(
-            {
-                "method": "session/update",
-                "params": {
-                    "sessionId": "fixture-session",
-                    "update": {
-                        "sessionUpdate": "agent_message_chunk",
-                        "content": {"type": "text", "text": f"{turn}:{text}"},
-                    },
-                },
-            }
-        )
+        if text.startswith("remember:"):
+            memory = text.removeprefix("remember:")
+            text = memory
+        elif text == "recall":
+            text = memory
+        chunk(f"{turn}:")
+        chunk(text)
         result = {"stopReason": "end_turn"}
+    elif method == "session/cancel":
+        if pending_prompt is not None:
+            send({"id": pending_prompt, "result": {"stopReason": "cancelled"}})
+            pending_prompt = None
+        continue
+    elif method == "session/set_model":
+        result = {}
     else:
         continue
     send({"id": message["id"], "result": result})

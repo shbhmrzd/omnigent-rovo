@@ -135,10 +135,27 @@ python -m pytest -v
 | `tests/test_acp_client.py` | ACP client — command building, JSON-RPC dispatch, permission auto-allow |
 | `tests/test_rovo_executor.py` | Executor — message parsing, update translation, session lifecycle, `run_turn` |
 | `tests/test_rovo_harness.py` | Harness entry point — env var config, `create_app()` |
+| `tests/test_negotiation.py` | Real ACP handshakes — version validation, capabilities, failure cleanup |
+| `tests/test_harness_http.py` | Offline runner HTTP/SSE — streaming, cancellation, failure recovery, conversation isolation |
+| `tests/test_transport.py` | Real subprocess pipes — warm sessions and large frames |
+| `tests/test_live_rovo.py` | Opt-in authenticated Rovo — file edits, memory, HTTP streaming |
 
 The suite imports the real Omnigent core and builds the real FastAPI application.
 It includes subprocess transport tests for streaming, session reuse, and messages
 over 64 KiB, plus failure, timeout, cancellation, and installation regressions.
+The offline HTTP tests start Omnigent's production harness runner on a Unix
+socket and replace only the Rovo executable with a deterministic ACP peer. They
+require no credentials or model usage. CI runs them on minimum/current Omnigent
+and repeats the handshake and HTTP tests against the installed wheel from outside
+the checkout.
+
+The ACP client supports protocol version 1 and validates the initialization
+response before opening a session. Incompatible versions or malformed capability
+objects close the subprocess and surface an error. Negotiated capabilities are
+retained for the connection lifetime, including unknown fields and `_meta`
+extensions; omitted capabilities mean unsupported. This follows the public
+[ACP v1 initialization contract](https://agentclientprotocol.com/protocol/v1/initialization).
+Retaining a capability does not enable additional operations such as session resume.
 
 Run the live release evaluations after authenticating Rovo:
 
@@ -150,7 +167,7 @@ These opt-in tests consume model usage. They use temporary workspaces to verify
 an actual file edit with independent Python assertions, multi-turn memory, and
 the real Omnigent harness runner's HTTP streaming response. They do not judge
 success from the model's own claim that it completed the task. The HTTP evaluation
-uses Omnigent's session-events API (tested with 0.9.0 and 0.15.0).
+uses Omnigent's session-events API.
 
 ## License
 

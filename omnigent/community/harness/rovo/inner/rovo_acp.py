@@ -22,6 +22,7 @@ import contextlib
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from copy import deepcopy
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,10 @@ class AcpClient:
         self._update_handlers: dict[str, UpdateHandler] = {}
         self._closed = False
         self._stderr_tail: list[str] = []
+        # Available only after a successful handshake. Keep unknown capability
+        # keys (including _meta extensions) so callers can inspect future peers.
+        self.protocol_version: int | None = None
+        self.agent_capabilities: JsonObj = {}
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -125,6 +130,8 @@ class AcpClient:
     async def close(self) -> None:
         """Terminate the subprocess and cancel background tasks."""
         self._closed = True
+        self.protocol_version = None
+        self.agent_capabilities = {}
         for fut in self._pending.values():
             if not fut.done():
                 fut.set_exception(AcpProcessExited("ACP client closed"))
@@ -189,14 +196,42 @@ class AcpClient:
     # -- high-level ACP methods --------------------------------------------
 
     async def initialize(self) -> JsonObj:
-        """Perform the ACP ``initialize`` handshake."""
-        return await self.request(
-            "initialize",
-            {
-                "protocolVersion": ACP_PROTOCOL_VERSION,
-                "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}},
-            },
-        )
+        """Negotiate ACP v1 and retain capabilities; close incompatible peers.
+
+        Omitted capabilities mean unsupported. Unknown capability fields are
+        preserved, not rejected: adding optional features does not change the
+        protocol's major version. See the upstream ACP v1 initialization spec.
+        """
+        self.protocol_version = None
+        self.agent_capabilities = {}
+        try:
+            result = await self.request(
+                "initialize",
+                {
+                    "protocolVersion": ACP_PROTOCOL_VERSION,
+                    "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}},
+                },
+            )
+            if not isinstance(result, dict):
+                raise AcpError("Invalid ACP initialize response: expected an object")
+            version = result.get("protocolVersion")
+            # bool is an int subclass, and 1.0 == 1, but neither is an ACP version.
+            if type(version) is not int or version != ACP_PROTOCOL_VERSION:
+                raise AcpError(
+                    f"Unsupported ACP protocolVersion {version!r}; "
+                    f"expected integer {ACP_PROTOCOL_VERSION}"
+                )
+            capabilities = result.get("agentCapabilities", {})
+            if not isinstance(capabilities, dict):
+                raise AcpError(
+                    "Invalid ACP initialize response: agentCapabilities must be an object"
+                )
+        except AcpError:
+            await self.close()
+            raise
+        self.protocol_version = version
+        self.agent_capabilities = deepcopy(capabilities)
+        return result
 
     async def session_new(self, *, cwd: str, mcp_servers: list[JsonObj] | None = None) -> JsonObj:
         """Open a new ACP session."""
