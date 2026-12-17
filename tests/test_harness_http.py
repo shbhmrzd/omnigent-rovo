@@ -274,3 +274,18 @@ async def test_http_conversations_have_separate_processes_cwds_and_memory(tmp_pa
         assert not alive(first_pid)
         assert alive(second_pid)
         assert_completed(await second.turn("recall"), "3:green")
+
+
+async def test_http_tool_results_keep_content_and_pair_once(tmp_path):
+    async with running_harness(tmp_path / "tool-results") as harness:
+        events = await harness.turn("tool-results")
+        items = [event["item"] for event in events if event["type"] == "response.output_item.done"]
+        requests = [item for item in items if item.get("type") == "function_call"]
+        results = [item for item in items if item.get("type") == "function_call_output"]
+        assert {item["call_id"] for item in requests} == {"instant", "partial"}
+        assert len(results) == 2
+        assert {item["call_id"]: item["output"] for item in results} == {
+            "instant": "instant-result",
+            "partial": "partial-result",
+        }
+        assert_completed(events, "1:tool-results")
