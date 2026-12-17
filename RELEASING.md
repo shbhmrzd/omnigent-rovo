@@ -7,7 +7,7 @@ The normal release path does not need a PyPI API token, `.pypirc`, or Twine uplo
 ## Validate the change and versioned artifacts
 
 1. Start from a clean checkout of the intended release commit. Install development
-   dependencies with `uv pip install -e ".[dev]"`.
+   dependencies and build tooling with `uv pip install -e ".[dev]" build`.
 2. Run `python -m pytest -q`, `ruff check .`, and `ruff format --check .`.
    Confirm the deterministic suite passes with minimum Omnigent (0.4.0) and the
    current release. PR/release CI covers Python 3.12 and 3.13.
