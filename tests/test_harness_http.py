@@ -203,7 +203,7 @@ async def test_http_failure_is_reported_and_next_turn_restarts(tmp_path, prompt,
     [
         ({"ROVO_TEST_INITIALIZE_RESULT": '{"protocolVersion": 999}'}, "999"),
         (
-            {"ROVO_TEST_HANG_INITIALIZE": "1", "HARNESS_ROVO_STARTUP_TIMEOUT": "0.5"},
+            {"ROVO_TEST_HANG_INITIALIZE": "1", "HARNESS_ROVO_STARTUP_TIMEOUT": "2"},
             "startup exceeded",
         ),
     ],

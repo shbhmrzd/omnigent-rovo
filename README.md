@@ -146,8 +146,10 @@ over 64 KiB, plus failure, timeout, cancellation, and installation regressions.
 The offline HTTP tests start Omnigent's production harness runner on a Unix
 socket and replace only the Rovo executable with a deterministic ACP peer. They
 require no credentials or model usage. CI runs them on minimum/current Omnigent
-and repeats the handshake and HTTP tests against the installed wheel from outside
-the checkout.
+and repeats the full deterministic suite against the installed wheel from outside
+the checkout. A weekly check and the manual **CI → Run workflow** action test
+current Omnigent on Python 3.13 between releases. Run summaries record resolved
+versions; PR and release validation retain the full minimum/current matrix.
 
 The ACP client supports protocol version 1 and validates the initialization
 response before opening a session. Incompatible versions or malformed capability
