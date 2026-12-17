@@ -41,12 +41,19 @@ for line in sys.stdin:
     message = json.loads(line)
     record({"event": "request", "message": message})
     method = message.get("method")
+    if message.get("id") == "late-permission" and "result" in message:
+        record({"event": "permission-response", "outcome": message["result"]["outcome"]})
+        send({"id": pending_prompt, "result": {"stopReason": "cancelled"}})
+        pending_prompt = None
+        continue
     if method == "initialize":
         if os.environ.get("ROVO_TEST_HANG_INITIALIZE"):
             continue
         result = json.loads(os.environ.get("ROVO_TEST_INITIALIZE_RESULT", '{"protocolVersion": 1}'))
     elif method == "session/new":
         result = {"sessionId": session_id}
+        if os.environ.get("ROVO_TEST_MODELS"):
+            result["models"] = json.loads(os.environ["ROVO_TEST_MODELS"])
     elif method == "session/prompt":
         turn += 1
         text = message["params"]["prompt"][0]["text"]
@@ -60,6 +67,41 @@ for line in sys.stdin:
         if text == "rpc-error":
             send({"id": message["id"], "error": {"code": -32603, "message": "fixture failure"}})
             continue
+        if text == "tool-results":
+            updates = [
+                {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "instant",
+                    "title": "Read",
+                    "status": "completed",
+                    "rawOutput": "instant-result",
+                },
+                {"sessionUpdate": "tool_call", "toolCallId": "partial", "title": "Search"},
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "content": [
+                        {"type": "content", "content": {"type": "text", "text": "partial-result"}}
+                    ],
+                },
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "status": "completed",
+                },
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "status": "completed",
+                },
+            ]
+            for update in updates:
+                send(
+                    {
+                        "method": "session/update",
+                        "params": {"sessionId": session_id, "update": update},
+                    }
+                )
         if text == "large":
             text = "x" * 100_000
         if text.startswith("remember:"):
@@ -72,10 +114,24 @@ for line in sys.stdin:
         result = {"stopReason": "end_turn"}
     elif method == "session/cancel":
         if pending_prompt is not None:
+            if os.environ.get("ROVO_TEST_LATE_PERMISSION"):
+                send(
+                    {
+                        "id": "late-permission",
+                        "method": "session/request_permission",
+                        "params": {
+                            "sessionId": session_id,
+                            "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"}],
+                        },
+                    }
+                )
+                continue
             send({"id": pending_prompt, "result": {"stopReason": "cancelled"}})
             pending_prompt = None
         continue
     elif method == "session/set_model":
+        if message["params"]["modelId"] == "stall":
+            continue
         result = {}
     else:
         continue

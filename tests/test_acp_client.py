@@ -64,11 +64,11 @@ class TestDefaultAcpCommand:
 class TestAutoAllowPermission:
     def test_no_options(self) -> None:
         result = _auto_allow_permission({})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
     def test_empty_options_list(self) -> None:
         result = _auto_allow_permission({"options": []})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
     def test_prefers_allow_once(self) -> None:
         result = _auto_allow_permission(
@@ -116,7 +116,7 @@ class TestAutoAllowPermission:
 
     def test_skips_options_without_option_id(self) -> None:
         result = _auto_allow_permission({"options": [{"kind": "allow_once"}]})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +169,7 @@ def _make_mock_proc(
     # stderr
     stderr = [line.encode() for line in (stderr_lines or [])] + [b""]
     proc.stderr = MagicMock()
-    proc.stderr.readline = AsyncMock(side_effect=stderr)
+    proc.stderr.read = AsyncMock(side_effect=stderr)
 
     proc.wait = AsyncMock(return_value=0)
     proc.terminate = MagicMock()
@@ -300,7 +300,7 @@ class TestAcpClientStderrTail:
     @pytest.mark.asyncio
     async def test_stderr_tail_returns_joined_lines(self) -> None:
         client = AcpClient(command=["echo"])
-        client._stderr_tail = ["line1", "line2"]
+        client._stderr_buffer.extend(b"line1\nline2")
         assert client.stderr_tail == "line1\nline2"
 
     @pytest.mark.asyncio
