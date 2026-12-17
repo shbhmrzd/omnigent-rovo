@@ -57,10 +57,10 @@ class TestLatestUserText:
         ]
         assert _latest_user_text(msgs) == "second"
 
-    def test_extracts_non_string_content_as_json(self) -> None:
+    def test_extracts_plain_text_list(self) -> None:
         msgs = [{"role": "user", "content": ["a", "b"]}]
         result = _latest_user_text(msgs)
-        assert '"a"' in result and '"b"' in result
+        assert result == "a\nb"
 
     def test_returns_empty_when_no_user_messages(self) -> None:
         msgs = [{"role": "assistant", "content": "reply"}]

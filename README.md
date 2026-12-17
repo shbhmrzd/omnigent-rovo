@@ -74,6 +74,12 @@ Headless sessions default `ROVO_UPGRADE_MODE` to `off` so an automatic CLI updat
 cannot stall the ACP handshake. Upgrade Rovo explicitly outside Omnigent.
 ACP startup defaults to a 120-second deadline; prompt turns default to 600 seconds.
 
+## Input support
+
+This harness accepts text prompts and text content blocks. Image, file, and audio
+attachments are rejected with an explicit error; their encoded data is not sent
+as prompt text. Paste relevant textual content instead.
+
 ## Configuration
 
 The harness reads configuration from environment variables (set automatically by the Omnigent runner, or manually for standalone use):
