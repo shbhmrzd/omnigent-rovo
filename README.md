@@ -85,7 +85,7 @@ The harness reads configuration from environment variables (set automatically by
 | `HARNESS_ROVO_PATH` | Path to the `rovo` binary | `rovo` from `PATH` |
 | `HARNESS_ROVO_ACLI_PATH` | Opt into `acli rovodev acp`; mutually exclusive with `HARNESS_ROVO_PATH` | Unset |
 | `HARNESS_ROVO_CONFIG_FILE` | Rovo Dev `--config-file` path | `~/.rovo/config.yml` (or `~/.rovodev/config.yml` with acli) |
-| `HARNESS_ROVO_STARTUP_TIMEOUT` | ACP startup deadline in seconds (increase for slow MCP integrations) | `120` |
+| `HARNESS_ROVO_STARTUP_TIMEOUT` | Deadline in seconds for ACP startup and each model-selection request (increase for slow integrations) | `120` |
 | `HARNESS_ROVO_SITE_URL` | Rovo Dev `--site-url` value | None |
 
 > See [Manage Rovo Dev CLI settings](https://support.atlassian.com/rovo/docs/manage-rovo-dev-cli-settings/) for details on the configuration file format.
