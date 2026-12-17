@@ -41,6 +41,11 @@ for line in sys.stdin:
     message = json.loads(line)
     record({"event": "request", "message": message})
     method = message.get("method")
+    if message.get("id") == "late-permission" and "result" in message:
+        record({"event": "permission-response", "outcome": message["result"]["outcome"]})
+        send({"id": pending_prompt, "result": {"stopReason": "cancelled"}})
+        pending_prompt = None
+        continue
     if method == "initialize":
         if os.environ.get("ROVO_TEST_HANG_INITIALIZE"):
             continue
@@ -74,6 +79,18 @@ for line in sys.stdin:
         result = {"stopReason": "end_turn"}
     elif method == "session/cancel":
         if pending_prompt is not None:
+            if os.environ.get("ROVO_TEST_LATE_PERMISSION"):
+                send(
+                    {
+                        "id": "late-permission",
+                        "method": "session/request_permission",
+                        "params": {
+                            "sessionId": session_id,
+                            "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"}],
+                        },
+                    }
+                )
+                continue
             send({"id": pending_prompt, "result": {"stopReason": "cancelled"}})
             pending_prompt = None
         continue

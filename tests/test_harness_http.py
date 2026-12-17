@@ -221,8 +221,10 @@ async def test_http_startup_failure_never_opens_a_session(tmp_path, overrides, d
         assert not alive(harness.requests("initialize")[0]["pid"])
 
 
-async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path):
-    async with running_harness(tmp_path / "interrupt") as harness:
+@pytest.mark.parametrize("late_permission", [False, True])
+async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path, late_permission):
+    overrides = {"ROVO_TEST_LATE_PERMISSION": "1"} if late_permission else {}
+    async with running_harness(tmp_path / "interrupt", **overrides) as harness:
         events = []
         async with asyncio.timeout(15):
             async with harness.client.stream(
@@ -241,6 +243,12 @@ async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path):
         assert any(e["type"] == "response.cancelled" for e in events), events
         assert not any(e["type"] in {"response.completed", "response.failed"} for e in events)
         assert harness.requests("session/cancel")
+        if late_permission:
+            async with asyncio.timeout(3):
+                while not any(r["event"] == "permission-response" for r in harness.records()):
+                    await asyncio.sleep(0.01)
+            replies = [r for r in harness.records() if r["event"] == "permission-response"]
+            assert replies[0]["outcome"] == {"outcome": "cancelled"}
         recovered = await harness.turn("hello")
         # Core releases may keep or replace a cancelled session; both must be usable.
         assert output(recovered) in {"1:hello", "2:hello"}, recovered
