@@ -116,6 +116,7 @@ class _RovoSession:
         self.current_model_id: str | None = None
         self.cwd: str | None = None
         self.stderr_tail = ""
+        self.instructions_sent = False
         self._lock = asyncio.Lock()
 
     async def ensure(
@@ -151,6 +152,7 @@ class _RovoSession:
             self.client = client
             self.session_id = str(session_id)
             self.cwd = cwd
+            self.instructions_sent = False
             self.stderr_tail = ""
             self.available_models = []
             self.current_model_id = None
@@ -194,6 +196,7 @@ class _RovoSession:
                 await self.client.close()
             self.client = None
             self.session_id = None
+            self.instructions_sent = False
             self.available_models = []
             self.current_model_id = None
             self.cwd = None
@@ -319,8 +322,9 @@ class RovoExecutor(Executor):
         assert state.client is not None and state.session_id is not None
 
         prompt_text = _latest_user_text(messages)
-        if system_prompt and _is_first_turn(messages):
+        if system_prompt and not state.instructions_sent:
             prompt_text = f"{system_prompt}\n\n{prompt_text}"
+            state.instructions_sent = True
 
         queue: asyncio.Queue[ExecutorEvent | None] = asyncio.Queue()
         tool_calls: dict[str, JsonObj] = {}

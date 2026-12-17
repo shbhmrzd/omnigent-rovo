@@ -77,6 +77,13 @@ Startup errors include at most 16 KiB of recent subprocess stderr, with a trunca
 marker when older output was discarded. ACP stdout frames are limited to 8 MiB;
 oversized frames report that limit explicitly.
 
+## Session recovery
+
+After an ACP failure, the next turn starts a new session and receives the current
+system instructions again. Previous conversation memory is not restored, and
+prior prompts or tool operations are not automatically replayed. Healthy sessions
+remain warm across turns.
+
 ## Configuration
 
 The harness reads configuration from environment variables (set automatically by the Omnigent runner, or manually for standalone use):

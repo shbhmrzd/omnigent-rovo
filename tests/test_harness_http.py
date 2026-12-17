@@ -276,6 +276,32 @@ async def test_http_conversations_have_separate_processes_cwds_and_memory(tmp_pa
         assert_completed(await second.turn("recall"), "3:green")
 
 
+async def test_http_recovery_reapplies_instructions_with_full_history(tmp_path):
+    async with running_harness(tmp_path / "instructions") as harness:
+        history = [
+            {"type": "message", "role": "user", "content": "earlier"},
+            {"type": "message", "role": "assistant", "content": "earlier response"},
+        ]
+        for prompt in ["first", "crash", "continue", "warm"]:
+            history.append({"type": "message", "role": "user", "content": prompt})
+            response = await harness.client.post(
+                harness.url,
+                json={**harness.message(history), "instructions": "SYSTEM_MARKER"},
+            )
+            assert response.status_code == 200, response.text
+            events = payloads(response.text)
+            if prompt == "crash":
+                assert any(e["type"] == "response.failed" for e in events), events
+            else:
+                assert any(e["type"] == "response.completed" for e in events), events
+            history.append({"type": "message", "role": "assistant", "content": "response"})
+        prompts = [
+            r["message"]["params"]["prompt"][0]["text"] for r in harness.requests("session/prompt")
+        ]
+        assert prompts == ["SYSTEM_MARKER\n\nfirst", "crash", "SYSTEM_MARKER\n\ncontinue", "warm"]
+        assert len(harness.requests("session/new")) == 2
+
+
 async def test_http_tool_results_keep_content_and_pair_once(tmp_path):
     async with running_harness(tmp_path / "tool-results") as harness:
         events = await harness.turn("tool-results")
