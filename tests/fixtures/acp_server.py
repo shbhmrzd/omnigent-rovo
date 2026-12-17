@@ -47,6 +47,8 @@ for line in sys.stdin:
         result = json.loads(os.environ.get("ROVO_TEST_INITIALIZE_RESULT", '{"protocolVersion": 1}'))
     elif method == "session/new":
         result = {"sessionId": session_id}
+        if os.environ.get("ROVO_TEST_MODELS"):
+            result["models"] = json.loads(os.environ["ROVO_TEST_MODELS"])
     elif method == "session/prompt":
         turn += 1
         text = message["params"]["prompt"][0]["text"]

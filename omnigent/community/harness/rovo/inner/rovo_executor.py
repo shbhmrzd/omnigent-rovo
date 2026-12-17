@@ -151,6 +151,9 @@ class _RovoSession:
             self.client = client
             self.session_id = str(session_id)
             self.cwd = cwd
+            self.stderr_tail = ""
+            self.available_models = []
+            self.current_model_id = None
             models_obj = result.get("models")
             if isinstance(models_obj, dict):
                 available = models_obj.get("availableModels")
@@ -191,6 +194,9 @@ class _RovoSession:
                 await self.client.close()
             self.client = None
             self.session_id = None
+            self.available_models = []
+            self.current_model_id = None
+            self.cwd = None
 
 
 class RovoExecutor(Executor):
