@@ -169,7 +169,7 @@ def _make_mock_proc(
     # stderr
     stderr = [line.encode() for line in (stderr_lines or [])] + [b""]
     proc.stderr = MagicMock()
-    proc.stderr.readline = AsyncMock(side_effect=stderr)
+    proc.stderr.read = AsyncMock(side_effect=stderr)
 
     proc.wait = AsyncMock(return_value=0)
     proc.terminate = MagicMock()
@@ -300,7 +300,7 @@ class TestAcpClientStderrTail:
     @pytest.mark.asyncio
     async def test_stderr_tail_returns_joined_lines(self) -> None:
         client = AcpClient(command=["echo"])
-        client._stderr_tail = ["line1", "line2"]
+        client._stderr_buffer.extend(b"line1\nline2")
         assert client.stderr_tail == "line1\nline2"
 
     @pytest.mark.asyncio
