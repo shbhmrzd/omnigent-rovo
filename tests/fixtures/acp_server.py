@@ -76,6 +76,8 @@ for line in sys.stdin:
             pending_prompt = None
         continue
     elif method == "session/set_model":
+        if message["params"]["modelId"] == "stall":
+            continue
         result = {}
     else:
         continue

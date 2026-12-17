@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import math
 import os
 from collections.abc import AsyncIterator
 
@@ -160,14 +161,28 @@ class _RovoSession:
                 current = models_obj.get("currentModelId")
                 self.current_model_id = str(current) if current is not None else None
 
-    async def set_model(self, model_id: str) -> None:
+    async def set_model(self, model_id: str, *, timeout: float = 120.0) -> None:
         """Select ``model_id`` for this session (no-op if already current)."""
         async with self._lock:
             if self.client is None or self.session_id is None:
                 return
             if model_id == self.current_model_id:
                 return
-            await self.client.session_set_model(self.session_id, model_id)
+            try:
+                async with asyncio.timeout(timeout):
+                    await self.client.session_set_model(self.session_id, model_id)
+            except BaseException as exc:
+                # Already holding the session lock: do not call self.close().
+                await self.client.close()
+                self.stderr_tail = self.client.stderr_tail
+                self.client = None
+                self.session_id = None
+                if isinstance(exc, TimeoutError):
+                    raise TimeoutError(
+                        f"Rovo ACP model selection exceeded {timeout:g}s. "
+                        "Check the requested model or increase HARNESS_ROVO_STARTUP_TIMEOUT."
+                    ) from exc
+                raise
             self.current_model_id = model_id
 
     async def close(self) -> None:
@@ -207,8 +222,8 @@ class RovoExecutor(Executor):
         self._site_url = site_url
         self._env = env
         self._turn_timeout = turn_timeout
-        if startup_timeout <= 0:
-            raise ValueError("startup_timeout must be positive")
+        if not math.isfinite(startup_timeout) or startup_timeout <= 0:
+            raise ValueError("startup_timeout must be finite and positive")
         self._startup_timeout = startup_timeout
         self._sessions: dict[str, _RovoSession] = {}
 
@@ -287,7 +302,7 @@ class RovoExecutor(Executor):
                 startup_timeout=self._startup_timeout,
             )
             if model:
-                await state.set_model(model)
+                await state.set_model(model, timeout=self._startup_timeout)
         except Exception as exc:  # noqa: BLE001
             yield ExecutorError(
                 message=_boot_error_message(exc, state),
