@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 
 turn = 0
 pending = None
@@ -51,6 +52,8 @@ for line in sys.stdin:
         else:
             permission()
     elif method == "session/cancel":
+        if len(sys.argv) > 2:
+            time.sleep(float(sys.argv[2]))
         permission()
     elif str(request.get("id", "")).startswith("permission-"):
         with open(sys.argv[1], "a") as stream:

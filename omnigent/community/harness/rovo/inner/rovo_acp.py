@@ -39,6 +39,7 @@ UpdateHandler = Callable[[JsonObj], Awaitable[None]]
 RequestHandler = Callable[[str, JsonObj], Awaitable[JsonObj]]
 
 _DEFAULT_TURN_TIMEOUT_SECONDS = 600.0
+_CANCEL_GRACE_SECONDS = 5.0
 # Tool output and file content can exceed asyncio's default 64 KiB line limit.
 _MAX_FRAME_BYTES = 8 * 1024 * 1024
 
@@ -260,18 +261,26 @@ class AcpClient:
         """Send a prompt turn and stream updates until the turn completes."""
         self._cancelled_sessions.discard(session_id)
         self._update_handlers[session_id] = on_update
+        request_task = asyncio.create_task(
+            self.request("session/prompt", {"sessionId": session_id, "prompt": prompt})
+        )
         try:
-            result = await asyncio.wait_for(
-                self.request(
-                    "session/prompt",
-                    {"sessionId": session_id, "prompt": prompt},
-                ),
-                timeout=timeout,
-            )
+            # Keep the wire request alive during cancellation so the old turn
+            # finishes before a new turn can reset its permission state.
+            result = await asyncio.wait_for(asyncio.shield(request_task), timeout=timeout)
         except (TimeoutError, asyncio.CancelledError):
             await self.session_cancel(session_id)
+            try:
+                await asyncio.wait_for(asyncio.shield(request_task), timeout=_CANCEL_GRACE_SECONDS)
+            except (Exception, asyncio.CancelledError):
+                # A peer that does not acknowledge cancellation cannot be
+                # safely reused: late requests have only a session ID.
+                await self.close()
             raise
         finally:
+            if not request_task.done():
+                request_task.cancel()
+            await asyncio.gather(request_task, return_exceptions=True)
             self._update_handlers.pop(session_id, None)
         stop_reason = result.get("stopReason")
         return str(stop_reason) if stop_reason is not None else "end_turn"
