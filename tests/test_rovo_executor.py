@@ -155,7 +155,7 @@ class TestTranslateUpdate:
         assert events[0].delta == "thinking..."
 
     def test_tool_call(self) -> None:
-        names: dict[str, str] = {}
+        names: dict = {}
         events = _translate_update(
             {
                 "sessionUpdate": "tool_call",
@@ -171,10 +171,10 @@ class TestTranslateUpdate:
         assert events[0].args == {"path": "foo.py"}
         assert events[0].metadata == {"call_id": "tc-1"}
         # Side effect: name recorded
-        assert names["tc-1"] == "read_file"
+        assert names["tc-1"]["title"] == "read_file"
 
     def test_tool_call_uses_kind_fallback(self) -> None:
-        names: dict[str, str] = {}
+        names: dict = {}
         events = _translate_update(
             {
                 "sessionUpdate": "tool_call",
@@ -186,7 +186,7 @@ class TestTranslateUpdate:
         assert events[0].name == "bash"
 
     def test_tool_call_update_completed(self) -> None:
-        names = {"tc-1": "read_file"}
+        names = {"tc-1": {"title": "read_file"}}
         events = _translate_update(
             {
                 "sessionUpdate": "tool_call_update",
@@ -203,7 +203,7 @@ class TestTranslateUpdate:
         assert events[0].result == "file contents here"
 
     def test_tool_call_update_failed(self) -> None:
-        names = {"tc-1": "write_file"}
+        names = {"tc-1": {"title": "write_file"}}
         events = _translate_update(
             {
                 "sessionUpdate": "tool_call_update",

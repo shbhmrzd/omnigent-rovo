@@ -60,6 +60,41 @@ for line in sys.stdin:
         if text == "rpc-error":
             send({"id": message["id"], "error": {"code": -32603, "message": "fixture failure"}})
             continue
+        if text == "tool-results":
+            updates = [
+                {
+                    "sessionUpdate": "tool_call",
+                    "toolCallId": "instant",
+                    "title": "Read",
+                    "status": "completed",
+                    "rawOutput": "instant-result",
+                },
+                {"sessionUpdate": "tool_call", "toolCallId": "partial", "title": "Search"},
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "content": [
+                        {"type": "content", "content": {"type": "text", "text": "partial-result"}}
+                    ],
+                },
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "status": "completed",
+                },
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "partial",
+                    "status": "completed",
+                },
+            ]
+            for update in updates:
+                send(
+                    {
+                        "method": "session/update",
+                        "params": {"sessionId": session_id, "update": update},
+                    }
+                )
         if text == "large":
             text = "x" * 100_000
         if text.startswith("remember:"):
