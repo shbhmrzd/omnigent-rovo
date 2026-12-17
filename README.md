@@ -74,6 +74,13 @@ Headless sessions default `ROVO_UPGRADE_MODE` to `off` so an automatic CLI updat
 cannot stall the ACP handshake. Upgrade Rovo explicitly outside Omnigent.
 ACP startup defaults to a 120-second deadline; prompt turns default to 600 seconds.
 
+## Session recovery
+
+After an ACP failure, the next turn starts a new session and receives the current
+system instructions again. Previous conversation memory is not restored, and
+prior prompts or tool operations are not automatically replayed. Healthy sessions
+remain warm across turns.
+
 ## Configuration
 
 The harness reads configuration from environment variables (set automatically by the Omnigent runner, or manually for standalone use):
