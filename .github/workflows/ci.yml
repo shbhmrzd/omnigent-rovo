@@ -2,13 +2,24 @@ name: CI
 
 on:
   workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +31,19 @@ jobs:
       - run: ruff format --check .
 
   test:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.12", "3.13"]
-        omnigent: ["omnigent==0.4.0", "omnigent"]
+        include: >-
+          ${{ fromJSON(
+            (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+            && '[{"python-version":"3.13","omnigent":"omnigent"}]'
+            || '[{"python-version":"3.12","omnigent":"omnigent==0.4.0"},
+                 {"python-version":"3.12","omnigent":"omnigent"},
+                 {"python-version":"3.13","omnigent":"omnigent==0.4.0"},
+                 {"python-version":"3.13","omnigent":"omnigent"}]'
+          ) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,6 +52,15 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -e ".[dev]" "${{ matrix.omnigent }}" build
+      - name: Record resolved versions
+        run: |
+          python - <<'PYVERSIONS' >> "$GITHUB_STEP_SUMMARY"
+          import platform
+          from importlib.metadata import version
+          print(f"Python: {platform.python_version()}")
+          for package in ("omnigent", "omnigent-rovo", "pytest"):
+              print(f"- {package}: {version(package)}")
+          PYVERSIONS
       - name: Run tests
         run: pytest -v
       - name: Build and verify wheel installation
@@ -43,8 +71,5 @@ jobs:
           cd "${RUNNER_TEMP}"
           python "${GITHUB_WORKSPACE}/scripts/check_install.py"
           # Copy the tests so pytest cannot add the checkout to sys.path.
-          mkdir wheel-tests
-          cp "${GITHUB_WORKSPACE}/tests/test_harness_http.py" wheel-tests/
-          cp "${GITHUB_WORKSPACE}/tests/test_negotiation.py" wheel-tests/
-          cp -R "${GITHUB_WORKSPACE}/tests/fixtures" wheel-tests/
+          cp -R "${GITHUB_WORKSPACE}/tests" wheel-tests
           python -m pytest -q -o asyncio_mode=auto -o asyncio_default_fixture_loop_scope=function wheel-tests

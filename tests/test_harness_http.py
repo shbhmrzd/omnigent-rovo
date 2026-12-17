@@ -203,7 +203,7 @@ async def test_http_failure_is_reported_and_next_turn_restarts(tmp_path, prompt,
     [
         ({"ROVO_TEST_INITIALIZE_RESULT": '{"protocolVersion": 999}'}, "999"),
         (
-            {"ROVO_TEST_HANG_INITIALIZE": "1", "HARNESS_ROVO_STARTUP_TIMEOUT": "0.5"},
+            {"ROVO_TEST_HANG_INITIALIZE": "1", "HARNESS_ROVO_STARTUP_TIMEOUT": "2"},
             "startup exceeded",
         ),
     ],
@@ -221,8 +221,10 @@ async def test_http_startup_failure_never_opens_a_session(tmp_path, overrides, d
         assert not alive(harness.requests("initialize")[0]["pid"])
 
 
-async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path):
-    async with running_harness(tmp_path / "interrupt") as harness:
+@pytest.mark.parametrize("late_permission", [False, True])
+async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path, late_permission):
+    overrides = {"ROVO_TEST_LATE_PERMISSION": "1"} if late_permission else {}
+    async with running_harness(tmp_path / "interrupt", **overrides) as harness:
         events = []
         async with asyncio.timeout(15):
             async with harness.client.stream(
@@ -241,6 +243,12 @@ async def test_http_interrupt_reaches_acp_and_stream_ends_cancelled(tmp_path):
         assert any(e["type"] == "response.cancelled" for e in events), events
         assert not any(e["type"] in {"response.completed", "response.failed"} for e in events)
         assert harness.requests("session/cancel")
+        if late_permission:
+            async with asyncio.timeout(3):
+                while not any(r["event"] == "permission-response" for r in harness.records()):
+                    await asyncio.sleep(0.01)
+            replies = [r for r in harness.records() if r["event"] == "permission-response"]
+            assert replies[0]["outcome"] == {"outcome": "cancelled"}
         recovered = await harness.turn("hello")
         # Core releases may keep or replace a cancelled session; both must be usable.
         assert output(recovered) in {"1:hello", "2:hello"}, recovered
@@ -281,3 +289,44 @@ async def test_http_rejects_image_before_acp_and_accepts_followup_text(tmp_path)
         assert "PRIVATE" not in json.dumps(events)
         assert not harness.requests("session/prompt")
         assert_completed(await harness.turn("hello"), "1:hello")
+
+
+async def test_http_recovery_reapplies_instructions_with_full_history(tmp_path):
+    async with running_harness(tmp_path / "instructions") as harness:
+        history = [
+            {"type": "message", "role": "user", "content": "earlier"},
+            {"type": "message", "role": "assistant", "content": "earlier response"},
+        ]
+        for prompt in ["first", "crash", "continue", "warm"]:
+            history.append({"type": "message", "role": "user", "content": prompt})
+            response = await harness.client.post(
+                harness.url,
+                json={**harness.message(history), "instructions": "SYSTEM_MARKER"},
+            )
+            assert response.status_code == 200, response.text
+            events = payloads(response.text)
+            if prompt == "crash":
+                assert any(e["type"] == "response.failed" for e in events), events
+            else:
+                assert any(e["type"] == "response.completed" for e in events), events
+            history.append({"type": "message", "role": "assistant", "content": "response"})
+        prompts = [
+            r["message"]["params"]["prompt"][0]["text"] for r in harness.requests("session/prompt")
+        ]
+        assert prompts == ["SYSTEM_MARKER\n\nfirst", "crash", "SYSTEM_MARKER\n\ncontinue", "warm"]
+        assert len(harness.requests("session/new")) == 2
+
+
+async def test_http_tool_results_keep_content_and_pair_once(tmp_path):
+    async with running_harness(tmp_path / "tool-results") as harness:
+        events = await harness.turn("tool-results")
+        items = [event["item"] for event in events if event["type"] == "response.output_item.done"]
+        requests = [item for item in items if item.get("type") == "function_call"]
+        results = [item for item in items if item.get("type") == "function_call_output"]
+        assert {item["call_id"] for item in requests} == {"instant", "partial"}
+        assert len(results) == 2
+        assert {item["call_id"]: item["output"] for item in results} == {
+            "instant": "instant-result",
+            "partial": "partial-result",
+        }
+        assert_completed(events, "1:tool-results")

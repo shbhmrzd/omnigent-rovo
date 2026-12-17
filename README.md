@@ -73,6 +73,16 @@ Do not set both launcher paths.
 Headless sessions default `ROVO_UPGRADE_MODE` to `off` so an automatic CLI update
 cannot stall the ACP handshake. Upgrade Rovo explicitly outside Omnigent.
 ACP startup defaults to a 120-second deadline; prompt turns default to 600 seconds.
+Startup errors include at most 16 KiB of recent subprocess stderr, with a truncation
+marker when older output was discarded. ACP stdout frames are limited to 8 MiB;
+oversized frames report that limit explicitly.
+
+## Session recovery
+
+After an ACP failure, the next turn starts a new session and receives the current
+system instructions again. Previous conversation memory is not restored, and
+prior prompts or tool operations are not automatically replayed. Healthy sessions
+remain warm across turns.
 
 ## Input support
 
@@ -91,7 +101,7 @@ The harness reads configuration from environment variables (set automatically by
 | `HARNESS_ROVO_PATH` | Path to the `rovo` binary | `rovo` from `PATH` |
 | `HARNESS_ROVO_ACLI_PATH` | Opt into `acli rovodev acp`; mutually exclusive with `HARNESS_ROVO_PATH` | Unset |
 | `HARNESS_ROVO_CONFIG_FILE` | Rovo Dev `--config-file` path | `~/.rovo/config.yml` (or `~/.rovodev/config.yml` with acli) |
-| `HARNESS_ROVO_STARTUP_TIMEOUT` | ACP startup deadline in seconds (increase for slow MCP integrations) | `120` |
+| `HARNESS_ROVO_STARTUP_TIMEOUT` | Deadline in seconds for ACP startup and each model-selection request (increase for slow integrations) | `120` |
 | `HARNESS_ROVO_SITE_URL` | Rovo Dev `--site-url` value | None |
 
 > See [Manage Rovo Dev CLI settings](https://support.atlassian.com/rovo/docs/manage-rovo-dev-cli-settings/) for details on the configuration file format.
@@ -152,8 +162,10 @@ over 64 KiB, plus failure, timeout, cancellation, and installation regressions.
 The offline HTTP tests start Omnigent's production harness runner on a Unix
 socket and replace only the Rovo executable with a deterministic ACP peer. They
 require no credentials or model usage. CI runs them on minimum/current Omnigent
-and repeats the handshake and HTTP tests against the installed wheel from outside
-the checkout.
+and repeats the full deterministic suite against the installed wheel from outside
+the checkout. A weekly check and the manual **CI → Run workflow** action test
+current Omnigent on Python 3.13 between releases. Run summaries record resolved
+versions; PR and release validation retain the full minimum/current matrix.
 
 The ACP client supports protocol version 1 and validates the initialization
 response before opening a session. Incompatible versions or malformed capability
