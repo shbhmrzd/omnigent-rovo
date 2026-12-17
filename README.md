@@ -73,6 +73,9 @@ Do not set both launcher paths.
 Headless sessions default `ROVO_UPGRADE_MODE` to `off` so an automatic CLI update
 cannot stall the ACP handshake. Upgrade Rovo explicitly outside Omnigent.
 ACP startup defaults to a 120-second deadline; prompt turns default to 600 seconds.
+Startup errors include at most 16 KiB of recent subprocess stderr, with a truncation
+marker when older output was discarded. ACP stdout frames are limited to 8 MiB;
+oversized frames report that limit explicitly.
 
 ## Configuration
 

@@ -41,6 +41,8 @@ RequestHandler = Callable[[str, JsonObj], Awaitable[JsonObj]]
 _DEFAULT_TURN_TIMEOUT_SECONDS = 600.0
 # Tool output and file content can exceed asyncio's default 64 KiB line limit.
 _MAX_FRAME_BYTES = 8 * 1024 * 1024
+_STDERR_TAIL_BYTES = 16 * 1024
+_STDERR_TRUNCATED = "[earlier stderr truncated]\n"
 
 
 class AcpError(RuntimeError):
@@ -105,7 +107,8 @@ class AcpClient:
         self._pending: dict[int, asyncio.Future[JsonObj]] = {}
         self._update_handlers: dict[str, UpdateHandler] = {}
         self._closed = False
-        self._stderr_tail: list[str] = []
+        self._stderr_buffer = bytearray()
+        self._stderr_truncated = False
         # Available only after a successful handshake. Keep unknown capability
         # keys (including _meta extensions) so callers can inspect future peers.
         self.protocol_version: int | None = None
@@ -285,9 +288,13 @@ class AcpClient:
         proc = self._proc
         if proc is None or proc.stdout is None:
             return
+        failure: AcpError = AcpProcessExited("ACP subprocess stdout closed")
         try:
             while True:
-                raw = await proc.stdout.readline()
+                try:
+                    raw = await proc.stdout.readline()
+                except ValueError as exc:
+                    raise AcpError(f"ACP stdout frame exceeds {_MAX_FRAME_BYTES} bytes") from exc
                 if not raw:
                     break
                 line = raw.decode("utf-8", errors="replace").strip()
@@ -302,11 +309,16 @@ class AcpClient:
                     await self._dispatch(msg)
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as exc:
+            failure = (
+                exc
+                if isinstance(exc, AcpError)
+                else AcpError(f"ACP reader failed ({type(exc).__name__})")
+            )
             logger.exception("rovo-acp: reader loop error")
         finally:
             self._closed = True
-            self._fail_pending(AcpProcessExited("ACP subprocess stdout closed"))
+            self._fail_pending(failure)
 
     async def _dispatch(self, msg: JsonObj) -> None:
         """Route one decoded message to a pending request, handler, or notify."""
@@ -373,29 +385,32 @@ class AcpClient:
         self._pending.clear()
 
     async def _stderr_loop(self) -> None:
-        """Drain stderr, keeping a short tail for diagnostics."""
+        """Drain fixed-size chunks even if a child never emits a newline."""
         proc = self._proc
         if proc is None or proc.stderr is None:
             return
+        budget = _STDERR_TAIL_BYTES - len(_STDERR_TRUNCATED.encode())
         try:
-            while True:
-                raw = await proc.stderr.readline()
-                if not raw:
-                    break
-                text = raw.decode("utf-8", errors="replace").rstrip()
-                if text:
-                    self._stderr_tail.append(text)
-                    del self._stderr_tail[:-50]
-                    logger.debug("rovo-acp[stderr]: %s", text)
+            while raw := await proc.stderr.read(4096):
+                self._stderr_buffer.extend(raw)
+                if len(self._stderr_buffer) > budget:
+                    del self._stderr_buffer[:-budget]
+                    self._stderr_truncated = True
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("rovo-acp: stderr drain failed (%s)", type(exc).__name__)
 
     @property
     def stderr_tail(self) -> str:
-        """Recent stderr output, for error messages."""
-        return "\n".join(self._stderr_tail)
+        """Recent diagnostics, bounded to 16 KiB including the truncation marker."""
+        budget = _STDERR_TAIL_BYTES - len(_STDERR_TRUNCATED.encode())
+        # Replacement characters can be wider than invalid input bytes. Bound
+        # again after decoding, and avoid cutting a UTF-8 character in half.
+        encoded = self._stderr_buffer.decode("utf-8", errors="replace").encode("utf-8")
+        truncated = self._stderr_truncated or len(encoded) > budget
+        tail = encoded[-budget:].decode("utf-8", errors="ignore").rstrip()
+        return (_STDERR_TRUNCATED if truncated else "") + tail
 
 
 def _auto_allow_permission(params: JsonObj) -> JsonObj:
