@@ -104,6 +104,7 @@ class AcpClient:
         self._next_id = 0
         self._pending: dict[int, asyncio.Future[JsonObj]] = {}
         self._update_handlers: dict[str, UpdateHandler] = {}
+        self._cancelled_sessions: set[str] = set()
         self._closed = False
         self._stderr_tail: list[str] = []
         # Available only after a successful handshake. Keep unknown capability
@@ -132,6 +133,7 @@ class AcpClient:
         self._closed = True
         self.protocol_version = None
         self.agent_capabilities = {}
+        self._cancelled_sessions.clear()
         for fut in self._pending.values():
             if not fut.done():
                 fut.set_exception(AcpProcessExited("ACP client closed"))
@@ -256,6 +258,7 @@ class AcpClient:
         timeout: float = _DEFAULT_TURN_TIMEOUT_SECONDS,
     ) -> str:
         """Send a prompt turn and stream updates until the turn completes."""
+        self._cancelled_sessions.discard(session_id)
         self._update_handlers[session_id] = on_update
         try:
             result = await asyncio.wait_for(
@@ -275,6 +278,7 @@ class AcpClient:
 
     async def session_cancel(self, session_id: str) -> None:
         """Request cancellation of the active turn for ``session_id``."""
+        self._cancelled_sessions.add(session_id)
         with contextlib.suppress(Exception):
             await self.notify("session/cancel", {"sessionId": session_id})
 
@@ -347,24 +351,21 @@ class AcpClient:
     async def _handle_server_request(
         self, request_id: int | str, method: str, params: JsonObj
     ) -> None:
-        if self._request_handler is not None:
-            result: JsonObj = {}
+        is_permission = method == "session/request_permission"
+        session_id = str(params.get("sessionId"))
+        result: JsonObj = {}
+        if is_permission and session_id in self._cancelled_sessions:
+            result = {"outcome": {"outcome": "cancelled"}}
+        elif self._request_handler is not None:
             with contextlib.suppress(Exception):
                 result = await self._request_handler(method, params)
-            await self._write({"jsonrpc": "2.0", "id": request_id, "result": result})
-            return
-
-        if method == "session/request_permission":
-            await self._write(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "result": _auto_allow_permission(params),
-                }
-            )
-            return
-
-        await self._write({"jsonrpc": "2.0", "id": request_id, "result": {}})
+            # A custom handler may have waited for user input while the caller
+            # cancelled. Cancellation takes precedence over its eventual answer.
+            if is_permission and session_id in self._cancelled_sessions:
+                result = {"outcome": {"outcome": "cancelled"}}
+        elif is_permission:
+            result = _auto_allow_permission(params)
+        await self._write({"jsonrpc": "2.0", "id": request_id, "result": result})
 
     def _fail_pending(self, exc: BaseException) -> None:
         for fut in self._pending.values():
@@ -424,7 +425,7 @@ def _auto_allow_permission(params: JsonObj) -> JsonObj:
             if isinstance(first, dict) and first.get("optionId"):
                 option_id = str(first["optionId"])
     if option_id is None:
-        return {"outcome": {"outcome": "selected"}}
+        return {"outcome": {"outcome": "cancelled"}}
     return {"outcome": {"outcome": "selected", "optionId": option_id}}
 
 

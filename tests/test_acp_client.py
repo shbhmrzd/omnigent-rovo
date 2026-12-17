@@ -64,11 +64,11 @@ class TestDefaultAcpCommand:
 class TestAutoAllowPermission:
     def test_no_options(self) -> None:
         result = _auto_allow_permission({})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
     def test_empty_options_list(self) -> None:
         result = _auto_allow_permission({"options": []})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
     def test_prefers_allow_once(self) -> None:
         result = _auto_allow_permission(
@@ -116,7 +116,7 @@ class TestAutoAllowPermission:
 
     def test_skips_options_without_option_id(self) -> None:
         result = _auto_allow_permission({"options": [{"kind": "allow_once"}]})
-        assert result == {"outcome": {"outcome": "selected"}}
+        assert result == {"outcome": {"outcome": "cancelled"}}
 
 
 # ---------------------------------------------------------------------------
