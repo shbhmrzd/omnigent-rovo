@@ -84,6 +84,12 @@ system instructions again. Previous conversation memory is not restored, and
 prior prompts or tool operations are not automatically replayed. Healthy sessions
 remain warm across turns.
 
+## Input support
+
+This harness accepts text prompts and text content blocks. Image, file, and audio
+attachments are rejected with an explicit error; their encoded data is not sent
+as prompt text. Paste relevant textual content instead.
+
 ## Configuration
 
 The harness reads configuration from environment variables (set automatically by the Omnigent runner, or manually for standalone use):

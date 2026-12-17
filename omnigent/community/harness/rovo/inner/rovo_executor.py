@@ -77,8 +77,6 @@ def _session_key(messages: list[Message]) -> str:
 
 def _latest_user_text(messages: list[Message]) -> str:
     """Extract the latest user message as plain text for an ACP prompt."""
-    import json
-
     for msg in reversed(messages):
         if msg.get("role") == "user":
             content = msg.get("content")
@@ -86,7 +84,24 @@ def _latest_user_text(messages: list[Message]) -> str:
                 return ""
             if isinstance(content, str):
                 return content
-            return json.dumps(content)
+            if isinstance(content, list):
+                parts = []
+                for block in content:
+                    if isinstance(block, str):
+                        parts.append(block)
+                    elif (
+                        isinstance(block, dict)
+                        and block.get("type") in {"text", "input_text", "output_text"}
+                        and isinstance(block.get("text"), str)
+                    ):
+                        parts.append(block["text"])
+                    else:
+                        raise ValueError(
+                            "Rovo currently accepts text only. Remove image, file, or audio "
+                            "attachments and send their relevant contents as text."
+                        )
+                return "\n".join(parts)
+            raise ValueError("Rovo requires plain text or a list of text content blocks.")
     return ""
 
 
@@ -293,6 +308,11 @@ class RovoExecutor(Executor):
         system_prompt: str,
         config: ExecutorConfig | None = None,
     ) -> AsyncIterator[ExecutorEvent]:
+        try:
+            prompt_text = _latest_user_text(messages)
+        except ValueError as exc:
+            yield ExecutorError(message=str(exc), retryable=False)
+            return
         cfg = config or ExecutorConfig()
         session_key = _session_key(messages)
         state = self._sessions.setdefault(session_key, _RovoSession())
@@ -321,7 +341,6 @@ class RovoExecutor(Executor):
 
         assert state.client is not None and state.session_id is not None
 
-        prompt_text = _latest_user_text(messages)
         if system_prompt and not state.instructions_sent:
             prompt_text = f"{system_prompt}\n\n{prompt_text}"
             state.instructions_sent = True

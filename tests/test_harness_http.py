@@ -276,6 +276,21 @@ async def test_http_conversations_have_separate_processes_cwds_and_memory(tmp_pa
         assert_completed(await second.turn("recall"), "3:green")
 
 
+async def test_http_rejects_image_before_acp_and_accepts_followup_text(tmp_path):
+    async with running_harness(tmp_path / "text-only") as harness:
+        events = await harness.turn(
+            [
+                {"type": "input_text", "text": "Describe this image"},
+                {"type": "input_image", "image_url": "data:image/png;base64,PRIVATE"},
+            ]
+        )
+        assert any(event["type"] == "response.failed" for event in events), events
+        assert "text only" in json.dumps(events).lower(), events
+        assert "PRIVATE" not in json.dumps(events)
+        assert not harness.requests("session/prompt")
+        assert_completed(await harness.turn("hello"), "1:hello")
+
+
 async def test_http_recovery_reapplies_instructions_with_full_history(tmp_path):
     async with running_harness(tmp_path / "instructions") as harness:
         history = [
