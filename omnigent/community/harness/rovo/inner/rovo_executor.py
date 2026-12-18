@@ -144,8 +144,12 @@ class _RovoSession:
     ) -> None:
         """Start the ACP client and open a session if not already done."""
         async with self._lock:
-            if self.client is not None and self.session_id is not None:
-                return
+            if self.client is not None:
+                if self.session_id is not None and self.client.is_running:
+                    return
+                await self.client.close()
+                self.client = None
+                self.session_id = None
             client = AcpClient(command=command, env=env, cwd=cwd)
             try:
                 async with asyncio.timeout(startup_timeout):
