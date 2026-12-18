@@ -30,6 +30,26 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
 
+  sdist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build source distribution
+        run: |
+          python -m pip install build
+          python -m build --sdist --outdir "$RUNNER_TEMP/source-dist"
+      - name: Install from the source archive and verify discovery
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m venv sdist-env
+          sdist-env/bin/python -m pip wheel --no-cache-dir --no-deps --wheel-dir rebuilt source-dist/*.tar.gz
+          sdist-env/bin/python -m pip install rebuilt/*.whl
+          sdist-env/bin/python "$GITHUB_WORKSPACE/scripts/check_install.py"
+
   test:
     timeout-minutes: 15
     runs-on: ubuntu-latest
