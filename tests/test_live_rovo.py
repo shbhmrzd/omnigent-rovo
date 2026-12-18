@@ -15,12 +15,56 @@ from omnigent.inner.executor import ExecutorError, TextChunk, ToolCallComplete, 
 
 from omnigent.community.harness.rovo.inner.rovo_executor import RovoExecutor
 
-pytestmark = pytest.mark.skipif(
+requires_live = pytest.mark.skipif(
     os.environ.get("RUN_ROVO_LIVE_EVALS") != "1",
     reason="requires authenticated Rovo and model usage",
 )
 
 
+def _coding_executor(workspace):
+    return RovoExecutor(
+        cwd=str(workspace),
+        rovo_path=os.environ.get("HARNESS_ROVO_PATH") or None,
+        acli_path=os.environ.get("HARNESS_ROVO_ACLI_PATH") or None,
+        turn_timeout=120,
+        config_file=os.environ.get("HARNESS_ROVO_CONFIG_FILE") or None,
+        startup_timeout=float(os.environ.get("HARNESS_ROVO_STARTUP_TIMEOUT") or "120"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("launcher", "expected"),
+    [(None, ["rovo", "acp"]), ("ROVO", ["acp"]), ("ACLI", ["rovodev", "acp"])],
+)
+def test_coding_eval_uses_selected_launcher(tmp_path, monkeypatch, launcher, expected):
+    for name in ("PATH", "ACLI_PATH", "CONFIG_FILE", "SITE_URL"):
+        monkeypatch.delenv("HARNESS_ROVO_" + name, raising=False)
+    executor = _coding_executor(tmp_path)
+    assert executor._cwd == str(tmp_path)
+    assert executor._turn_timeout == 120
+    if launcher is None:
+        assert executor._command() == expected
+        return
+
+    binary = tmp_path / "record-arguments"
+    binary.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+    binary.chmod(0o755)
+    key = "HARNESS_ROVO_PATH" if launcher == "ROVO" else "HARNESS_ROVO_ACLI_PATH"
+    monkeypatch.setenv(key, str(binary))
+    command = _coding_executor(tmp_path)._command()
+    assert command[0] == str(binary)
+    result = subprocess.run(command, check=True, text=True, capture_output=True)
+    assert result.stdout.splitlines() == expected
+
+
+def test_coding_eval_rejects_conflicting_launchers(tmp_path, monkeypatch):
+    monkeypatch.setenv("HARNESS_ROVO_PATH", "custom-rovo")
+    monkeypatch.setenv("HARNESS_ROVO_ACLI_PATH", "custom-acli")
+    with pytest.raises(ValueError, match="both"):
+        _coding_executor(tmp_path)._command()
+
+
+@requires_live
 async def test_live_coding_and_session_memory(tmp_path):
     source = tmp_path / "calculator.py"
     source.write_text("def add(a, b):\n    return a - b\n")
@@ -32,12 +76,7 @@ async def test_live_coding_and_session_memory(tmp_path):
     before = subprocess.run([sys.executable, "-c", check], cwd=tmp_path, capture_output=True)
     assert before.returncode != 0
     marker = "rovo-" + secrets.token_hex(6)
-    executor = RovoExecutor(
-        cwd=str(tmp_path),
-        turn_timeout=120,
-        config_file=os.environ.get("HARNESS_ROVO_CONFIG_FILE") or None,
-        startup_timeout=float(os.environ.get("HARNESS_ROVO_STARTUP_TIMEOUT") or "120"),
-    )
+    executor = _coding_executor(tmp_path)
     messages = [
         {
             "role": "user",
@@ -82,6 +121,7 @@ async def test_live_coding_and_session_memory(tmp_path):
     assert proc.returncode is not None
 
 
+@requires_live
 async def test_live_harness_http(tmp_path):
     """Start Omnigent's actual harness runner and verify its HTTP/SSE output."""
     import json
