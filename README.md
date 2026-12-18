@@ -13,6 +13,16 @@ See [release notes and migration details](CHANGELOG.md) for version 0.2.0.
 
 ## Quick start
 
+Use Python 3.12 or later in an activated virtual environment. Install a Rovo CLI
+build with ACP support, then check the launcher and sign in with an account that
+has Rovo access:
+
+```bash
+rovo acp --help
+rovo auth login
+rovo auth status
+```
+
 ```bash
 # Install both packages
 uv pip install omnigent omnigent-rovo
@@ -21,7 +31,17 @@ uv pip install omnigent omnigent-rovo
 pip install omnigent omnigent-rovo
 ```
 
-Once installed, Omnigent automatically discovers the plugin and makes `rovo` available as a harness:
+From your project directory, send a first prompt through the local Omnigent server:
+
+```bash
+omni run --harness rovo --server local -p "Reply with OMNIGENT_ROVO_OK. Do not use tools."
+```
+
+Look for `OMNIGENT_ROVO_OK` in the reply. That response exercises plugin
+discovery, the local runner, and a prompt to the authenticated Rovo ACP process.
+If startup fails, see [troubleshooting local validation](RELEASING.md#troubleshooting-local-validation).
+
+Omnigent automatically discovers the plugin and makes `rovo` available as a harness:
 
 ```yaml
 # agent.yaml
