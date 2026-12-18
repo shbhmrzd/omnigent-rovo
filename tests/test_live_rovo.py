@@ -9,6 +9,7 @@ import os
 import secrets
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from omnigent.inner.executor import ExecutorError, TextChunk, ToolCallComplete, TurnComplete
@@ -24,12 +25,9 @@ pytestmark = pytest.mark.skipif(
 async def test_live_coding_and_session_memory(tmp_path):
     source = tmp_path / "calculator.py"
     source.write_text("def add(a, b):\n    return a - b\n")
-    check = (
-        "from calculator import add; assert add(2, 3) == 5; "
-        "assert add(-2, 5) == 3; assert add(0, 0) == 0"
-    )
+    check = Path(__file__).with_name("check_calculator.py")
     # Verify the evaluation detects the seeded defect before asking Rovo to fix it.
-    before = subprocess.run([sys.executable, "-c", check], cwd=tmp_path, capture_output=True)
+    before = subprocess.run([sys.executable, check], cwd=tmp_path, capture_output=True)
     assert before.returncode != 0
     marker = "rovo-" + secrets.token_hex(6)
     executor = RovoExecutor(
@@ -56,7 +54,7 @@ async def test_live_coding_and_session_memory(tmp_path):
             assert any(isinstance(e, TextChunk) for e in events)
             assert any(isinstance(e, ToolCallComplete) for e in events)
             # Independent Python assertions determine success, never the model's self-report.
-            after = subprocess.run([sys.executable, "-c", check], cwd=tmp_path, capture_output=True)
+            after = subprocess.run([sys.executable, check], cwd=tmp_path, capture_output=True)
             assert after.returncode == 0, after.stderr.decode()
             state = executor._sessions["live-eval"]
             proc = state.client._proc
