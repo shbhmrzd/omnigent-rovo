@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- Model selection now uses the startup deadline. Failed selections close the ACP
+  connection, and replacement sessions refresh the available models and current
+  model. [#12](https://github.com/shbhmrzd/omnigent-rovo/pull/12), [#13](https://github.com/shbhmrzd/omnigent-rovo/pull/13)
+- Startup errors retain up to 16 KiB of recent stderr. Oversized ACP output
+  frames report the 8 MiB limit. [#14](https://github.com/shbhmrzd/omnigent-rovo/pull/14)
+- Interrupting a turn cancels late permission requests. A pending turn must
+  finish or its connection must close before the session can be reused. [#17](https://github.com/shbhmrzd/omnigent-rovo/pull/17)
+- Tool results retain content from partial updates and report completion once,
+  including when the initial tool call already has a terminal status. [#18](https://github.com/shbhmrzd/omnigent-rovo/pull/18)
+- A replacement session receives the current system instructions on its first
+  turn. Earlier conversation history and tool operations are not replayed. [#19](https://github.com/shbhmrzd/omnigent-rovo/pull/19)
+- Unsupported attachments now produce an explicit error before a prompt reaches
+  Rovo. Text prompts and text blocks remain supported. [#20](https://github.com/shbhmrzd/omnigent-rovo/pull/20)
+
+### For maintainers
+
+- Scheduled and manual compatibility checks exercise current Omnigent, and CI
+  runs the offline suite against installed wheels. [#15](https://github.com/shbhmrzd/omnigent-rovo/pull/15)
+- The release runbook describes the CI gate, PyPI Trusted Publishing, artifact
+  verification, and recovery from a failed upload. [#16](https://github.com/shbhmrzd/omnigent-rovo/pull/16)
+
 ## 0.2.1 — 2026-12-04
 
 - Validate the negotiated ACP version before creating a session; reject malformed
