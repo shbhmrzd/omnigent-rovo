@@ -118,6 +118,11 @@ class AcpClient:
 
     # -- lifecycle ---------------------------------------------------------
 
+    @property
+    def is_running(self) -> bool:
+        """Whether this connection still has a live peer and an open reader."""
+        return not self._closed and self._proc is not None and self._proc.returncode is None
+
     async def start(self) -> None:
         """Spawn the ACP subprocess and begin the reader loop."""
         self._proc = await asyncio.create_subprocess_exec(
