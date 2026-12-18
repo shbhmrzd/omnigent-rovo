@@ -11,6 +11,7 @@ process sets before spawning.
 
 Env vars read at startup:
 
+- ``HARNESS_ROVO_TURN_TIMEOUT``: seconds allowed for one ACP prompt (default 600).
 - ``HARNESS_ROVO_MODEL``: Rovo Dev model display name, e.g.
   ``"Claude Sonnet 4.6"``. ``None`` lets Rovo pick its own default.
 - ``HARNESS_ROVO_CWD``: working directory the executor launches Rovo Dev in.
@@ -27,6 +28,7 @@ Env vars read at startup:
 from __future__ import annotations
 
 import logging
+import math
 import os
 
 from fastapi import FastAPI
@@ -51,7 +53,19 @@ def _build_rovo_executor() -> Executor:
     Called lazily by the :class:`ExecutorAdapter` on the first turn, so the
     Rovo Dev ACP subprocess is only spawned when a real conversation starts.
     """
+    options = {}
+    raw_timeout = os.environ.get("HARNESS_ROVO_TURN_TIMEOUT")
+    if raw_timeout is not None:
+        error = "HARNESS_ROVO_TURN_TIMEOUT must be a finite positive number of seconds"
+        try:
+            timeout = float(raw_timeout)
+        except ValueError as exc:
+            raise ValueError(error) from exc
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ValueError(error)
+        options["turn_timeout"] = timeout
     return RovoExecutor(
+        **options,
         cwd=os.environ.get(_ENV_CWD) or None,
         model=os.environ.get(_ENV_MODEL) or None,
         rovo_path=os.environ.get(_ENV_ROVO_PATH) or None,
