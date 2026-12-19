@@ -9,7 +9,24 @@ plain-text interface; it is not the ACP transport and is not used by this plugin
 Older installations can explicitly select `acli rovodev acp` by setting
 `HARNESS_ROVO_ACLI_PATH=acli`.
 
-See [release notes and migration details](CHANGELOG.md) for version 0.2.0.
+## Which version do I need?
+
+The [0.2.1 release](https://github.com/shbhmrzd/omnigent-rovo/releases/tag/v0.2.1)
+uses `rovo acp` and checks the protocol version at startup. The examples on
+this branch also cover [unreleased changes](CHANGELOG.md#unreleased).
+
+| Capability | 0.2.1 | Development branch |
+|---|---|---|
+| Startup deadline | Configurable | Also applies to model selection |
+| Prompt deadline | 600 seconds in the harness | Configurable with `HARNESS_ROVO_TURN_TIMEOUT` |
+| Model selection | Explicit override | Also reports choices when the peer and core support them |
+| Context tokens | Unavailable | Reported when the peer sends a valid update |
+| Offline doctor, permission policy and idle expiry | Unavailable | Included |
+
+Check the code you installed with `python -m pip show omnigent-rovo`.
+An editable checkout can report the last release number until the next version
+bump. For that case, also check the checkout's branch and commit.
+See the [migration guide](#migrating-from-010) for older acli installations.
 
 ## Quick start
 
@@ -167,6 +184,8 @@ The harness reads configuration from environment variables (set automatically by
 | `HARNESS_ROVO_STARTUP_TIMEOUT` | Deadline in seconds for ACP startup and each model-selection request (increase for slow integrations) | `120` |
 | `HARNESS_ROVO_TURN_TIMEOUT` | Seconds allowed for one ACP prompt after startup. Use a finite positive number. | `600` |
 | `HARNESS_ROVO_SITE_URL` | Rovo Dev `--site-url` value | None |
+| `HARNESS_ROVO_PERMISSION_MODE` | [Tool permission requests](#tool-permission-requests) on the development branch | `auto` |
+| `HARNESS_ROVO_IDLE_TIMEOUT` | [Idle session expiry](#idle-sessions) in seconds on the development branch | Disabled |
 
 > See [Manage Rovo Dev CLI settings](https://support.atlassian.com/rovo/docs/manage-rovo-dev-cli-settings/) for details on the configuration file format.
 
