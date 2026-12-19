@@ -47,6 +47,7 @@ from omnigent.inner.executor import (
     ToolCallRequest,
     ToolCallStatus,
     ToolSpec,
+    TurnCancelled,
     TurnComplete,
 )
 
@@ -387,6 +388,9 @@ class RovoExecutor(Executor):
                     final_text_parts.append(event.text)
                 yield event
             stop_reason = await prompt_task
+            if stop_reason == "cancelled":
+                yield TurnCancelled()
+                return
             yield TurnComplete(
                 response="".join(final_text_parts) or None,
                 usage={"context_tokens": context_tokens} if context_tokens is not None else None,
