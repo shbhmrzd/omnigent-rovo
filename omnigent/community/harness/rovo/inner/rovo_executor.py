@@ -34,6 +34,7 @@ import math
 import os
 from collections.abc import AsyncIterator, Callable
 
+from omnigent.inner import executor as core
 from omnigent.inner.executor import (
     EnqueuedContent,
     Executor,
@@ -129,6 +130,7 @@ class _RovoSession:
         self.client: AcpClient | None = None
         self.session_id: str | None = None
         self.available_models: list[str] = []
+        self.model_options: list[dict[str, object]] = []
         self.current_model_id: str | None = None
         self.cwd: str | None = None
         self.stderr_tail = ""
@@ -178,16 +180,28 @@ class _RovoSession:
             self.instructions_sent = False
             self.stderr_tail = ""
             self.available_models = []
+            self.model_options = []
             self.current_model_id = None
             models_obj = result.get("models")
             if isinstance(models_obj, dict):
+                current = models_obj.get("currentModelId")
+                self.current_model_id = current if isinstance(current, str) else None
                 available = models_obj.get("availableModels")
                 if isinstance(available, list):
-                    self.available_models = [
-                        str(m.get("modelId") if isinstance(m, dict) else m) for m in available
+                    labels: dict[str, str] = {}
+                    for item in available:
+                        if not isinstance(item, dict):
+                            continue
+                        key, name = item.get("modelId"), item.get("name")
+                        if isinstance(key, str) and key.strip():
+                            labels.setdefault(
+                                key, name if isinstance(name, str) and name.strip() else key
+                            )
+                    self.available_models = list(labels)
+                    self.model_options = [
+                        {"id": key, "displayName": name, "isDefault": key == current}
+                        for key, name in labels.items()
                     ]
-                current = models_obj.get("currentModelId")
-                self.current_model_id = str(current) if current is not None else None
 
     async def set_model(self, model_id: str, *, timeout: float = 120.0) -> None:
         """Select ``model_id`` for this session (no-op if already current)."""
@@ -220,6 +234,7 @@ class _RovoSession:
             self.client = None
             self.session_id = None
             self.instructions_sent = False
+            self.model_options = []
             self.available_models = []
             self.current_model_id = None
             self.cwd = None
@@ -348,6 +363,12 @@ class RovoExecutor(Executor):
             return
 
         assert state.client is not None and state.session_id is not None
+
+        # Older Omnigent releases have no model picker event. Report once per connection.
+        report = getattr(core, "ModelOptionsReported", None)
+        if state.model_options and report is not None:
+            options, state.model_options = state.model_options, []
+            yield report(models=options)
 
         if system_prompt and not state.instructions_sent:
             prompt_text = f"{system_prompt}\n\n{prompt_text}"
