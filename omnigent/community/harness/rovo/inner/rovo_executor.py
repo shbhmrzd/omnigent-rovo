@@ -32,7 +32,7 @@ import contextlib
 import logging
 import math
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from omnigent.inner.executor import (
     EnqueuedContent,
@@ -137,7 +137,7 @@ class _RovoSession:
     async def ensure(
         self,
         *,
-        command: list[str],
+        command: Callable[[], list[str]],
         env: dict[str, str] | None,
         cwd: str,
         startup_timeout: float = 120.0,
@@ -150,7 +150,10 @@ class _RovoSession:
                 await self.client.close()
                 self.client = None
                 self.session_id = None
-            client = AcpClient(command=command, env=env, cwd=cwd)
+            child_env = dict(os.environ if env is None else env)
+            # An automatic upgrade can stall the headless ACP handshake.
+            child_env.setdefault("ROVO_UPGRADE_MODE", "off")
+            client = AcpClient(command=command(), env=child_env, cwd=cwd)
             try:
                 async with asyncio.timeout(startup_timeout):
                     await client.start()
@@ -319,18 +322,16 @@ class RovoExecutor(Executor):
             return
         cfg = config or ExecutorConfig()
         session_key = _session_key(messages)
-        state = self._sessions.setdefault(session_key, _RovoSession())
+        state = self._sessions.get(session_key)
+        if state is None:
+            state = self._sessions[session_key] = _RovoSession()
         effective_cwd = self._cwd or os.getcwd()
         model = cfg.model or self._model_override
-        child_env = dict(os.environ if self._env is None else self._env)
-        # Updates can prompt or consume the entire handshake deadline. Upgrade
-        # the CLI explicitly outside a headless ACP session instead.
-        child_env.setdefault("ROVO_UPGRADE_MODE", "off")
 
         try:
             await state.ensure(
-                command=self._command(),
-                env=child_env,
+                command=self._command,
+                env=self._env,
                 cwd=effective_cwd,
                 startup_timeout=self._startup_timeout,
             )
