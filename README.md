@@ -50,7 +50,17 @@ harness: rovo
 
 ## Verifying the installation
 
-After installing both packages, confirm the plugin is detected:
+On the development branch, run this offline check in the same environment as Omnigent:
+
+```bash
+python -m omnigent.community.harness.rovo.doctor
+```
+
+It checks plugin discovery, the selected executable, workspace, explicit config file
+and timeout settings. Exit status 1 means a check failed. It sends no prompts and
+does not verify sign-in, CLI capabilities or the contents of the config file.
+
+For a manual discovery check on any version, run the following snippet.
 
 ```bash
 python -c "
