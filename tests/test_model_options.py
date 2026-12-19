@@ -9,8 +9,6 @@ from omnigent.inner import executor as core
 
 from omnigent.community.harness.rovo.inner.rovo_executor import RovoExecutor
 
-from .test_harness_http import assert_completed, running_harness
-
 MODELS = {
     "currentModelId": "a",
     "availableModels": [
@@ -57,17 +55,3 @@ async def test_model_options_track_peer_and_original_default(tmp_path):
         assert state.available_models == []
     finally:
         await ex.close()
-
-
-async def test_model_options_on_runner_stream(tmp_path):
-    async with running_harness(
-        tmp_path / "options", ROVO_TEST_MODELS=json.dumps(MODELS)
-    ) as harness:
-        events = await harness.turn("hello")
-        assert_completed(events, "1:hello")
-        options = [e for e in events if e["type"] == "harness.model_options"]
-        if hasattr(core, "ModelOptionsReported"):
-            assert len(options) == 1
-            assert [m["id"] for m in options[0]["models"]] == ["a", "b"]
-        else:
-            assert not options

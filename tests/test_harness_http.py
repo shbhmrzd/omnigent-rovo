@@ -363,3 +363,23 @@ async def test_http_tool_results_keep_content_and_pair_once(tmp_path):
             "partial": "partial-result",
         }
         assert_completed(events, "1:tool-results")
+
+
+async def test_model_options_on_runner_stream(tmp_path):
+    from omnigent.inner import executor as core
+
+    models = {
+        "currentModelId": "a",
+        "availableModels": [{"modelId": "a", "name": "Model A"}, {"modelId": "b"}],
+    }
+    async with running_harness(
+        tmp_path / "options", ROVO_TEST_MODELS=json.dumps(models)
+    ) as harness:
+        events = await harness.turn("hello")
+        assert_completed(events, "1:hello")
+        options = [e for e in events if e["type"] == "harness.model_options"]
+        if hasattr(core, "ModelOptionsReported"):
+            assert len(options) == 1
+            assert [m["id"] for m in options[0]["models"]] == ["a", "b"]
+        else:
+            assert not options
