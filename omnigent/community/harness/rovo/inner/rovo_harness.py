@@ -65,6 +65,9 @@ def _build_rovo_executor() -> Executor:
     Rovo Dev ACP subprocess is only spawned when a real conversation starts.
     """
     options = {}
+    idle = os.environ.get("HARNESS_ROVO_IDLE_TIMEOUT")
+    if idle is not None:
+        options["idle_timeout"] = _timeout_seconds("HARNESS_ROVO_IDLE_TIMEOUT", idle)
     raw_timeout = os.environ.get("HARNESS_ROVO_TURN_TIMEOUT")
     if raw_timeout is not None:
         options["turn_timeout"] = _timeout_seconds("HARNESS_ROVO_TURN_TIMEOUT", raw_timeout)

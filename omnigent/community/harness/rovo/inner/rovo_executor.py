@@ -136,6 +136,13 @@ class _RovoSession:
         self.stderr_tail = ""
         self.instructions_sent = False
         self._lock = asyncio.Lock()
+        self.idle_timer: asyncio.TimerHandle | None = None
+        self.active_turns = 0
+
+    def cancel_expiry(self) -> None:
+        if self.idle_timer is not None:
+            self.idle_timer.cancel()
+            self.idle_timer = None
 
     async def ensure(
         self,
@@ -259,6 +266,7 @@ class RovoExecutor(Executor):
         site_url: str | None = None,
         env: dict[str, str] | None = None,
         turn_timeout: float = _DEFAULT_TURN_TIMEOUT_SECONDS,
+        idle_timeout: float | None = None,
         startup_timeout: float = 120.0,
     ) -> None:
         self._cwd = cwd
@@ -274,6 +282,10 @@ class RovoExecutor(Executor):
         if not math.isfinite(startup_timeout) or startup_timeout <= 0:
             raise ValueError("startup_timeout must be finite and positive")
         self._startup_timeout = startup_timeout
+        if idle_timeout is not None and (not math.isfinite(idle_timeout) or idle_timeout <= 0):
+            raise ValueError("idle_timeout must be finite and positive")
+        self._idle_timeout = idle_timeout
+        self._closing: set[asyncio.Task[None]] = set()
         self._sessions: dict[str, _RovoSession] = {}
 
     # -- capability flags ---------------------------------------------------
@@ -309,12 +321,29 @@ class RovoExecutor(Executor):
     async def close_session(self, session_key: str) -> None:
         state = self._sessions.pop(session_key, None)
         if state is not None:
+            state.cancel_expiry()
             await state.close()
 
+    def _expire(self, key: str, state: _RovoSession) -> None:
+        if self._sessions.get(key) is not state or state.active_turns:
+            return
+        # Detach before awaiting shutdown. A new prompt can now start a fresh peer.
+        del self._sessions[key]
+        state.idle_timer = None
+        task = asyncio.create_task(state.close())
+        self._closing.add(task)
+        task.add_done_callback(self._closed_idle)
+
+    def _closed_idle(self, task: asyncio.Task[None]) -> None:
+        self._closing.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("rovo: idle session shutdown failed", exc_info=task.exception())
+
     async def close(self) -> None:
-        for state in list(self._sessions.values()):
-            await state.close()
-        self._sessions.clear()
+        for key in list(self._sessions):
+            await self.close_session(key)
+        if self._closing:
+            await asyncio.gather(*self._closing, return_exceptions=True)
 
     # -- core turn ----------------------------------------------------------
 
@@ -343,6 +372,28 @@ class RovoExecutor(Executor):
         state = self._sessions.get(session_key)
         if state is None:
             state = self._sessions[session_key] = _RovoSession()
+        state.cancel_expiry()
+        state.active_turns += 1
+        try:
+            async with contextlib.aclosing(
+                self._run_prompt(state, prompt_text, cfg, system_prompt)
+            ) as stream:
+                async for event in stream:
+                    yield event
+        finally:
+            state.active_turns -= 1
+            if (
+                self._idle_timeout is not None
+                and not state.active_turns
+                and self._sessions.get(session_key) is state
+            ):
+                state.idle_timer = asyncio.get_running_loop().call_later(
+                    self._idle_timeout, self._expire, session_key, state
+                )
+
+    async def _run_prompt(
+        self, state: _RovoSession, prompt_text: str, cfg: ExecutorConfig, system_prompt: str
+    ) -> AsyncIterator[ExecutorEvent]:
         effective_cwd = os.path.abspath(self._cwd) if self._cwd else os.getcwd()
         model = cfg.model or self._model_override
 

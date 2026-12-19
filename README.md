@@ -97,6 +97,17 @@ Startup errors include at most 16 KiB of recent subprocess stderr, with a trunca
 marker when older output was discarded. ACP stdout frames are limited to 8 MiB;
 oversized frames report that limit explicitly.
 
+## Idle sessions
+
+By default a healthy Rovo process stays warm until its conversation closes.
+To release idle processes, set `HARNESS_ROVO_IDLE_TIMEOUT` to a finite positive
+number of seconds, for example `900` for 15 minutes. Each conversation has its
+own timer. The timer runs between turns and never interrupts an active prompt.
+
+After expiry, the next prompt starts a new session with the current system
+instructions. Conversation memory is lost. Leave the setting unset when
+continuity across long pauses matters.
+
 ## Session recovery
 
 After an ACP failure, the next turn starts a new session and receives the current
