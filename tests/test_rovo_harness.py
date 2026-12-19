@@ -87,6 +87,8 @@ async def test_configured_prompt_timeout_cancels_peer(tmp_path, monkeypatch):
                 e async for e in executor.run_turn([{"role": "user", "content": "wait"}], [], "")
             ]
         assert isinstance(events[-1], ExecutorError)
+        assert "0.2s" in events[-1].message
+        assert "HARNESS_ROVO_TURN_TIMEOUT" in events[-1].message
         messages = [json.loads(line).get("message", {}) for line in trace.read_text().splitlines()]
         assert any(m.get("method") == "session/cancel" for m in messages)
     finally:

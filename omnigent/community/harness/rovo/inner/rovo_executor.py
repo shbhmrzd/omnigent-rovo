@@ -385,7 +385,14 @@ class RovoExecutor(Executor):
             logger.debug("rovo: turn complete stop_reason=%s", stop_reason)
         except Exception as exc:  # noqa: BLE001
             await state.close()
-            yield ExecutorError(message=f"Rovo executor error: {exc}")
+            if isinstance(exc, TimeoutError):
+                detail = (
+                    f"Rovo ACP prompt exceeded {self._turn_timeout:g}s. "
+                    "Increase HARNESS_ROVO_TURN_TIMEOUT for longer prompts."
+                )
+            else:
+                detail = str(exc) or type(exc).__name__
+            yield ExecutorError(message=f"Rovo executor error: {detail}")
         finally:
             if not prompt_task.done():
                 prompt_task.cancel()

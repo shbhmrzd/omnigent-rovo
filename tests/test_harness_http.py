@@ -169,6 +169,21 @@ async def running_harness(workspace, **overrides):
                 assert proc.returncode in {0, -signal.SIGTERM}, log_path.read_text()
 
 
+async def test_http_prompt_timeout_explains_deadline_and_recovers(tmp_path):
+    async with running_harness(tmp_path / "timeout", HARNESS_ROVO_TURN_TIMEOUT="0.5") as harness:
+        async with asyncio.timeout(10):
+            events = await harness.turn("wait")
+        failed = [e for e in events if e["type"] == "response.failed"]
+        assert len(failed) == 1, events
+        detail = json.dumps(failed[0])
+        assert "0.5s" in detail and "HARNESS_ROVO_TURN_TIMEOUT" in detail
+        assert not any(e["type"] == "response.completed" for e in events)
+        assert len(harness.requests("session/cancel")) == 1
+        assert not alive(harness.requests("initialize")[0]["pid"])
+        assert_completed(await harness.turn("hello"), "1:hello")
+        assert len(harness.requests("session/prompt")) == 2
+
+
 async def test_http_streaming_memory_large_frames_and_clean_shutdown(tmp_path):
     async with running_harness(tmp_path / "warm") as harness:
         assert_completed(await harness.turn("remember:blue"), "1:blue")
