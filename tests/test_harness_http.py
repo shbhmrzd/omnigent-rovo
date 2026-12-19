@@ -169,6 +169,17 @@ async def running_harness(workspace, **overrides):
                 assert proc.returncode in {0, -signal.SIGTERM}, log_path.read_text()
 
 
+async def test_http_idle_expiry_releases_peer_and_restarts(tmp_path):
+    async with running_harness(tmp_path / "expiry", HARNESS_ROVO_IDLE_TIMEOUT="0.3") as harness:
+        assert_completed(await harness.turn("hello"), "1:hello")
+        pid = harness.requests("initialize")[0]["pid"]
+        async with asyncio.timeout(5):
+            while alive(pid):
+                await asyncio.sleep(0.02)
+        assert_completed(await harness.turn("fresh"), "1:fresh")
+        assert len(harness.requests("session/new")) == 2
+
+
 async def test_http_prompt_timeout_explains_deadline_and_recovers(tmp_path):
     async with running_harness(tmp_path / "timeout", HARNESS_ROVO_TURN_TIMEOUT="0.5") as harness:
         async with asyncio.timeout(10):
