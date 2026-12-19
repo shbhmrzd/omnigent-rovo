@@ -72,7 +72,7 @@ async def test_partial_boot_closes_subprocess(stage, error):
         patch("omnigent.community.harness.rovo.inner.rovo_executor.AcpClient", return_value=client),
         pytest.raises(type(error)),
     ):
-        await state.ensure(command=["unused"], env=None, cwd="/tmp")
+        await state.ensure(command=lambda: ["unused"], env=None, cwd="/tmp")
     client.close.assert_awaited_once()
     assert state.client is None
 
@@ -158,7 +158,7 @@ async def test_boot_timeout_cleans_up():
         patch("omnigent.community.harness.rovo.inner.rovo_executor.AcpClient", return_value=client),
         pytest.raises(TimeoutError, match="startup exceeded"),
     ):
-        await state.ensure(command=["unused"], env=None, cwd="/tmp", startup_timeout=0.01)
+        await state.ensure(command=lambda: ["unused"], env=None, cwd="/tmp", startup_timeout=0.01)
     client.close.assert_awaited_once()
 
 

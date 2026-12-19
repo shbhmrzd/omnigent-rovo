@@ -17,7 +17,7 @@ async def test_replacement_without_models_receives_explicit_selection(tmp_path):
     session = _RovoSession()
     try:
         await session.ensure(
-            command=[sys.executable, str(PEER)],
+            command=lambda: [sys.executable, str(PEER)],
             env={**env, "ROVO_TEST_MODELS": json.dumps(models)},
             cwd=str(tmp_path),
         )
@@ -28,7 +28,9 @@ async def test_replacement_without_models_receives_explicit_selection(tmp_path):
         assert session.cwd is None
         await session.close()
         session.stderr_tail = "old startup error"
-        await session.ensure(command=[sys.executable, str(PEER)], env=env, cwd=str(tmp_path))
+        await session.ensure(
+            command=lambda: [sys.executable, str(PEER)], env=env, cwd=str(tmp_path)
+        )
         assert session.stderr_tail == ""
         await session.set_model("chosen")
         await session.set_model("chosen")
