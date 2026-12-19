@@ -94,11 +94,13 @@ class AcpClient:
         env: dict[str, str] | None = None,
         cwd: str | None = None,
         request_handler: RequestHandler | None = None,
+        permission_mode: str = "auto",
     ) -> None:
         self._command = command
         self._env = env
         self._cwd = cwd
         self._request_handler = request_handler
+        self._permission_mode = permission_mode
 
         self._proc: asyncio.subprocess.Process | None = None
         self._reader_task: asyncio.Task[None] | None = None
@@ -390,7 +392,7 @@ class AcpClient:
             if is_permission and session_id in self._cancelled_sessions:
                 result = {"outcome": {"outcome": "cancelled"}}
         elif is_permission:
-            result = _auto_allow_permission(params)
+            result = permission_response(params, self._permission_mode)
         await self._write({"jsonrpc": "2.0", "id": request_id, "result": result})
 
     def _fail_pending(self, exc: BaseException) -> None:
@@ -426,6 +428,21 @@ class AcpClient:
         truncated = self._stderr_truncated or len(encoded) > budget
         tail = encoded[-budget:].decode("utf-8", errors="ignore").rstrip()
         return (_STDERR_TRUNCATED if truncated else "") + tail
+
+
+def permission_response(params: JsonObj, mode: str) -> JsonObj:
+    """Restrictive policies never choose a persistent or unknown option."""
+    if mode == "auto":
+        return _auto_allow_permission(params)
+    requested = {"once": "allow_once", "deny": "reject_once"}.get(mode)
+    options = params.get("options")
+    if requested and isinstance(options, list):
+        for option in options:
+            if isinstance(option, dict) and option.get("kind") == requested:
+                key = option.get("optionId")
+                if isinstance(key, str) and key.strip():
+                    return {"outcome": {"outcome": "selected", "optionId": key}}
+    return {"outcome": {"outcome": "cancelled"}}
 
 
 def _auto_allow_permission(params: JsonObj) -> JsonObj:

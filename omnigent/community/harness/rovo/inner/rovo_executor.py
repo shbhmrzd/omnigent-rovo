@@ -143,6 +143,7 @@ class _RovoSession:
         command: Callable[[], list[str]],
         env: dict[str, str] | None,
         cwd: str,
+        permission_mode: str = "auto",
         startup_timeout: float = 120.0,
     ) -> None:
         """Start the ACP client and open a session if not already done."""
@@ -156,7 +157,9 @@ class _RovoSession:
             child_env = dict(os.environ if env is None else env)
             # An automatic upgrade can stall the headless ACP handshake.
             child_env.setdefault("ROVO_UPGRADE_MODE", "off")
-            client = AcpClient(command=command(), env=child_env, cwd=cwd)
+            client = AcpClient(
+                command=command(), env=child_env, cwd=cwd, permission_mode=permission_mode
+            )
             try:
                 async with asyncio.timeout(startup_timeout):
                     await client.start()
@@ -253,6 +256,7 @@ class RovoExecutor(Executor):
         *,
         cwd: str | None = None,
         model: str | None = None,
+        permission_mode: str = "auto",
         rovo_path: str | None = None,
         acli_path: str | None = None,
         config_file: str | None = None,
@@ -262,6 +266,9 @@ class RovoExecutor(Executor):
         startup_timeout: float = 120.0,
     ) -> None:
         self._cwd = cwd
+        if permission_mode not in ("auto", "once", "deny"):
+            raise ValueError("HARNESS_ROVO_PERMISSION_MODE must be auto, once or deny")
+        self._permission_mode = permission_mode
         self._model_override = model
         self._rovo_path = rovo_path
         self._acli_path = acli_path
@@ -351,6 +358,7 @@ class RovoExecutor(Executor):
                 command=self._command,
                 env=self._env,
                 cwd=effective_cwd,
+                permission_mode=self._permission_mode,
                 startup_timeout=self._startup_timeout,
             )
             if model:
