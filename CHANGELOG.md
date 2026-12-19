@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Choose a model from Rovo's advertised list on Omnigent versions with a model
+  picker. Older cores can still select a model explicitly. [#58](https://github.com/shbhmrzd/omnigent-rovo/pull/58)
+- Check an installation offline with
+  `python -m omnigent.community.harness.rovo.doctor`. [#59](https://github.com/shbhmrzd/omnigent-rovo/pull/59)
+- Set `HARNESS_ROVO_PERMISSION_MODE` to `once` or `deny` to restrict replies
+  to ACP permission requests. The default is still `auto`. [#60](https://github.com/shbhmrzd/omnigent-rovo/pull/60)
+- Optionally release idle Rovo processes with `HARNESS_ROVO_IDLE_TIMEOUT`.
+  Expiry starts the next turn without previous conversation memory. [#61](https://github.com/shbhmrzd/omnigent-rovo/pull/61)
+- Reuse launch preparation on warm turns and replace a process that exited
+  between prompts before sending new work. [#29](https://github.com/shbhmrzd/omnigent-rovo/pull/29), [#40](https://github.com/shbhmrzd/omnigent-rovo/pull/40)
+- Set `HARNESS_ROVO_TURN_TIMEOUT` for the prompt budget. Timeout messages
+  report the deadline. Invalid deadline settings identify the variable to fix.
+  [#32](https://github.com/shbhmrzd/omnigent-rovo/pull/32), [#41](https://github.com/shbhmrzd/omnigent-rovo/pull/41), [#57](https://github.com/shbhmrzd/omnigent-rovo/pull/57)
+- Report `usage.context_tokens` when Rovo supplies a valid context snapshot.
+  [#42](https://github.com/shbhmrzd/omnigent-rovo/pull/42)
+- Direct executor clients receive a cancellation event when Rovo acknowledges
+  cancellation. Relative workspaces resolve to an absolute path before startup.
+  [#55](https://github.com/shbhmrzd/omnigent-rovo/pull/55), [#56](https://github.com/shbhmrzd/omnigent-rovo/pull/56)
+- Try a first terminal prompt using the README quick start. [#33](https://github.com/shbhmrzd/omnigent-rovo/pull/33)
 - Model selection now uses the startup deadline. Failed selections close the ACP
   connection, and replacement sessions refresh the available models and current
   model. [#12](https://github.com/shbhmrzd/omnigent-rovo/pull/12), [#13](https://github.com/shbhmrzd/omnigent-rovo/pull/13)
@@ -18,6 +37,11 @@
 
 ### For maintainers
 
+- Check fresh source after live edits and honour configured launchers in coding
+  evaluations. [#30](https://github.com/shbhmrzd/omnigent-rovo/pull/30), [#31](https://github.com/shbhmrzd/omnigent-rovo/pull/31)
+- Verify the release tag, install from the source distribution in CI and use
+  Node.js 24 actions for CI and release builds. [#34](https://github.com/shbhmrzd/omnigent-rovo/pull/34), [#35](https://github.com/shbhmrzd/omnigent-rovo/pull/35), [#44](https://github.com/shbhmrzd/omnigent-rovo/pull/44)
+- Record the first batch of December changes in the unreleased notes. [#36](https://github.com/shbhmrzd/omnigent-rovo/pull/36)
 - Scheduled and manual compatibility checks exercise current Omnigent, and CI
   runs the offline suite against installed wheels. [#15](https://github.com/shbhmrzd/omnigent-rovo/pull/15)
 - The release runbook describes the CI gate, PyPI Trusted Publishing, artifact
