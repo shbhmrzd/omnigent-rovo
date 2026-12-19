@@ -120,6 +120,8 @@ as prompt text. Paste relevant textual content instead.
 
 ## Configuration
 
+See the [configuration cookbook](#configuration-cookbook) for complete commands.
+
 The harness reads configuration from environment variables (set automatically by the Omnigent runner, or manually for standalone use):
 
 | Variable | Description | Default |
@@ -134,6 +136,58 @@ The harness reads configuration from environment variables (set automatically by
 | `HARNESS_ROVO_SITE_URL` | Rovo Dev `--site-url` value | None |
 
 > See [Manage Rovo Dev CLI settings](https://support.atlassian.com/rovo/docs/manage-rovo-dev-cli-settings/) for details on the configuration file format.
+
+## Configuration cookbook
+
+Use these Bash examples in a fresh local Omnigent session. The settings apply to
+the command you launch. A running server may still have its original environment.
+Replace example paths and model names with ones available on your machine.
+Each command sends a real prompt and can consume Rovo usage.
+
+### Work in a specific project and choose a model
+
+Use an existing directory and a model ID advertised by your Rovo installation.
+On compatible Omnigent versions, the development build also reports advertised
+models to the picker. An explicit per-turn selection takes priority.
+
+```bash
+HARNESS_ROVO_CWD="$PWD/project files" \
+HARNESS_ROVO_MODEL="Claude Sonnet 4.6" \
+omni run --harness rovo --server local -p "Reply READY. Do not use tools."
+```
+
+### Select an executable and configuration file
+
+Use an absolute config path so changing workspaces does not change the file.
+Set only one launcher variable at a time.
+
+```bash
+env -u HARNESS_ROVO_ACLI_PATH \
+  HARNESS_ROVO_PATH="$HOME/.local/bin/rovo" \
+  HARNESS_ROVO_CONFIG_FILE="$HOME/.rovo/config.yml" \
+  omni run --harness rovo --server local -p "Reply READY. Do not use tools."
+```
+
+### Use an older acli installation
+
+Authenticate with `acli rovodev auth login` first. This selects the ACP server
+in acli and clears the other launcher override for this command.
+
+```bash
+env -u HARNESS_ROVO_PATH HARNESS_ROVO_ACLI_PATH=acli \
+  omni run --harness rovo --server local -p "Reply READY. Do not use tools."
+```
+
+### Give startup and prompts different budgets
+
+On the development branch, allow three minutes for startup and each model
+selection, and fifteen minutes for a prompt. Version 0.2.1 only reads the
+startup setting. Increasing the prompt budget cannot fix a slow handshake.
+
+```bash
+HARNESS_ROVO_STARTUP_TIMEOUT=180 HARNESS_ROVO_TURN_TIMEOUT=900 \
+omni run --harness rovo --server local -p "Reply READY. Do not use tools."
+```
 
 ## How it works
 
