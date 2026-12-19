@@ -72,6 +72,7 @@ def _build_rovo_executor() -> Executor:
         **options,
         cwd=os.environ.get(_ENV_CWD) or None,
         model=os.environ.get(_ENV_MODEL) or None,
+        permission_mode=os.environ.get("HARNESS_ROVO_PERMISSION_MODE", "auto"),
         rovo_path=os.environ.get(_ENV_ROVO_PATH) or None,
         acli_path=os.environ.get(_ENV_ACLI_PATH) or None,
         config_file=os.environ.get(_ENV_CONFIG_FILE) or None,

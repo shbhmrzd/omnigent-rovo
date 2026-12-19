@@ -114,6 +114,18 @@ system instructions again. Previous conversation memory is not restored, and
 prior prompts or tool operations are not automatically replayed. Healthy sessions
 remain warm across turns.
 
+## Tool permission requests
+
+Set `HARNESS_ROVO_PERMISSION_MODE` before starting the harness. The default
+`auto` keeps the existing headless behaviour, preferring a one-time approval
+and potentially granting persistent approval when offered. Use `once` to
+accept only an explicit one-time approval, or `deny` to select a one-time
+rejection. Both restrictive modes cancel the request when the required option
+is missing. A cancelled prompt cannot approve a late permission request.
+
+This setting applies only when Rovo asks the harness for permission over ACP.
+Tools Rovo can already run without asking remain available.
+
 ## Context usage
 
 When the ACP peer sends a [usage update](https://agentclientprotocol.com/protocol/v1/prompt-turn#session-usage-updates),
