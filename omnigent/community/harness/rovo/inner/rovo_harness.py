@@ -47,6 +47,17 @@ _ENV_CONFIG_FILE = "HARNESS_ROVO_CONFIG_FILE"
 _ENV_SITE_URL = "HARNESS_ROVO_SITE_URL"
 
 
+def _timeout_seconds(name: str, value: str) -> float:
+    error = f"{name} must be a finite positive number of seconds"
+    try:
+        seconds = float(value)
+    except ValueError as exc:
+        raise ValueError(error) from exc
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise ValueError(error)
+    return seconds
+
+
 def _build_rovo_executor() -> Executor:
     """Construct a :class:`RovoExecutor` from env-var config.
 
@@ -56,14 +67,7 @@ def _build_rovo_executor() -> Executor:
     options = {}
     raw_timeout = os.environ.get("HARNESS_ROVO_TURN_TIMEOUT")
     if raw_timeout is not None:
-        error = "HARNESS_ROVO_TURN_TIMEOUT must be a finite positive number of seconds"
-        try:
-            timeout = float(raw_timeout)
-        except ValueError as exc:
-            raise ValueError(error) from exc
-        if not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError(error)
-        options["turn_timeout"] = timeout
+        options["turn_timeout"] = _timeout_seconds("HARNESS_ROVO_TURN_TIMEOUT", raw_timeout)
     return RovoExecutor(
         **options,
         cwd=os.environ.get(_ENV_CWD) or None,
@@ -72,7 +76,9 @@ def _build_rovo_executor() -> Executor:
         acli_path=os.environ.get(_ENV_ACLI_PATH) or None,
         config_file=os.environ.get(_ENV_CONFIG_FILE) or None,
         site_url=os.environ.get(_ENV_SITE_URL) or None,
-        startup_timeout=float(os.environ.get("HARNESS_ROVO_STARTUP_TIMEOUT") or "120"),
+        startup_timeout=_timeout_seconds(
+            "HARNESS_ROVO_STARTUP_TIMEOUT", os.environ.get("HARNESS_ROVO_STARTUP_TIMEOUT") or "120"
+        ),
     )
 
 
