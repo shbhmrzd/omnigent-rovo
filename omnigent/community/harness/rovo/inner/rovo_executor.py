@@ -326,7 +326,7 @@ class RovoExecutor(Executor):
         state = self._sessions.get(session_key)
         if state is None:
             state = self._sessions[session_key] = _RovoSession()
-        effective_cwd = self._cwd or os.getcwd()
+        effective_cwd = os.path.abspath(self._cwd) if self._cwd else os.getcwd()
         model = cfg.model or self._model_override
 
         try:
