@@ -352,7 +352,16 @@ class RovoExecutor(Executor):
         queue: asyncio.Queue[ExecutorEvent | None] = asyncio.Queue()
         tool_calls: dict[str, JsonObj] = {}
 
+        context_tokens: int | None = None
+
         async def on_update(update: JsonObj) -> None:
+            nonlocal context_tokens
+            if update.get("sessionUpdate") == "usage_update":
+                # ACP reports a snapshot, so a later value may decrease after compaction.
+                used, size = update.get("used"), update.get("size")
+                if all(type(n) is int and 0 <= n < 2**64 for n in (used, size)):
+                    context_tokens = used
+                return
             for event in _translate_update(update, tool_calls):
                 await queue.put(event)
 
@@ -379,7 +388,7 @@ class RovoExecutor(Executor):
             stop_reason = await prompt_task
             yield TurnComplete(
                 response="".join(final_text_parts) or None,
-                usage=None,
+                usage={"context_tokens": context_tokens} if context_tokens is not None else None,
             )
             logger.debug("rovo: turn complete stop_reason=%s", stop_reason)
         except Exception as exc:  # noqa: BLE001

@@ -110,6 +110,22 @@ for line in sys.stdin:
         elif text == "recall":
             text = memory
         chunk(f"{turn}:")
+        if text == "context":
+            for used in (900, 300, -1):
+                send(
+                    {
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": session_id,
+                            "update": {
+                                "sessionUpdate": "usage_update",
+                                "used": used,
+                                "size": 2048,
+                                "cost": {"amount": 1.25, "currency": "USD"},
+                            },
+                        },
+                    }
+                )
         chunk(text)
         result = {"stopReason": "end_turn"}
     elif method == "session/cancel":

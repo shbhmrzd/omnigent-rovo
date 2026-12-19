@@ -317,6 +317,24 @@ async def test_http_recovery_reapplies_instructions_with_full_history(tmp_path):
         assert len(harness.requests("session/new")) == 2
 
 
+async def test_http_context_usage_is_scoped_to_the_reporting_turn(tmp_path):
+    async with running_harness(tmp_path / "usage") as harness:
+        events = await harness.turn("context")
+        assert_completed(events, "1:context")
+        completed = next(e for e in events if e["type"] == "response.completed")
+        usage = completed["response"]["usage"]
+        assert usage["context_tokens"] == 300
+        for key in ("input_tokens", "output_tokens", "total_tokens"):
+            assert usage.get(key, 0) == 0
+        assert usage.get("cost_usd") is None
+
+        followup = await harness.turn("hello")
+        assert_completed(followup, "2:hello")
+        completed = next(e for e in followup if e["type"] == "response.completed")
+        assert completed["response"].get("usage") is None
+        assert len(harness.requests("session/new")) == 1
+
+
 async def test_http_tool_results_keep_content_and_pair_once(tmp_path):
     async with running_harness(tmp_path / "tool-results") as harness:
         events = await harness.turn("tool-results")
