@@ -39,7 +39,7 @@ omni run --harness rovo --server local -p "Reply with OMNIGENT_ROVO_OK. Do not u
 
 Look for `OMNIGENT_ROVO_OK` in the reply. That response exercises plugin
 discovery, the local runner, and a prompt to the authenticated Rovo ACP process.
-If startup fails, see [troubleshooting local validation](RELEASING.md#troubleshooting-local-validation).
+If startup fails, see [Troubleshooting](#troubleshooting).
 
 Omnigent automatically discovers the plugin and makes `rovo` available as a harness:
 
@@ -237,6 +237,27 @@ At startup, Omnigent's plugin registry discovers all packages in the `omnigent.c
 - `rovo` and `rovo-cli` become valid harness names
 - The Rovo executor and ACP client are loaded on demand
 - Model overrides via `/model` work seamlessly
+
+## Troubleshooting
+
+Start with the symptom you see. Check the launcher from the same environment
+that starts the harness. On the development branch, run
+`python -m omnigent.community.harness.rovo.doctor` for offline checks.
+
+| Symptom | What to check |
+|---|---|
+| Omnigent cannot find the harness | Follow [Verifying the installation](#verifying-the-installation). Confirm the Python environment for `omni` contains both packages. |
+| Executable missing or conflicting paths | Run `rovo acp --help`. Select only one of `HARNESS_ROVO_PATH` and `HARNESS_ROVO_ACLI_PATH`. The executable must be available to the runner. |
+| Sign-in fails | Run `rovo auth status`, then `rovo auth login` if needed. For the older launcher use `acli rovodev auth status` and `acli rovodev auth login`. |
+| Startup times out | Check whether configured integrations are slow to start. Try a larger `HARNESS_ROVO_STARTUP_TIMEOUT` in seconds. This applies before a prompt starts. |
+| Model selection fails | Remove the override and try Rovo's default. Check the configured model ID against the choices Rovo offers for your account. The development build also applies the startup deadline to model selection. |
+| A prompt times out | Inspect files and tool results before retrying. Earlier operations may have completed. On the development branch, adjust `HARNESS_ROVO_TURN_TIMEOUT` for long prompts. |
+| A follow-up lost context | A replaced session starts with no conversation memory. Repeat the necessary context and check [session recovery](#session-recovery) before resending work. |
+| No context count appears | Version 0.2.1 does not expose this count. On the development branch, a count appears only when the peer supplies a valid update during that turn. Missing data does not mean zero. |
+
+If you report a problem, include the installed versions, the failing step and
+the relevant error after removing private paths, account details and credentials.
+For build or release failures, see the [maintainer runbook](RELEASING.md#troubleshooting-local-validation).
 
 ## Development
 
