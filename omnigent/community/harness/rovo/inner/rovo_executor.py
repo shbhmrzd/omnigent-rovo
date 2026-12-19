@@ -252,6 +252,8 @@ class RovoExecutor(Executor):
         self._config_file = config_file
         self._site_url = site_url
         self._env = env
+        if not math.isfinite(turn_timeout) or turn_timeout <= 0:
+            raise ValueError("turn_timeout must be a finite positive number of seconds")
         self._turn_timeout = turn_timeout
         if not math.isfinite(startup_timeout) or startup_timeout <= 0:
             raise ValueError("startup_timeout must be finite and positive")
