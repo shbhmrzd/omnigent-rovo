@@ -104,6 +104,14 @@ system instructions again. Previous conversation memory is not restored, and
 prior prompts or tool operations are not automatically replayed. Healthy sessions
 remain warm across turns.
 
+## Context usage
+
+When the ACP peer sends a [usage update](https://agentclientprotocol.com/protocol/v1/prompt-turn#session-usage-updates),
+the completed turn reports the latest context token count in `usage.context_tokens`.
+This measures how much context the conversation currently occupies. A turn with
+no valid update leaves usage unset. The harness keeps cumulative session cost
+separate from per-turn billing.
+
 ## Input support
 
 This harness accepts text prompts and text content blocks. Image, file, and audio
